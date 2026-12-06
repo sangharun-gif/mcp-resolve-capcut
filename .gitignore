@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# AppleDouble di volume non-HFS/exFAT (mis. /Volumes/...)
+._*
+
+# Penanda project milik aplikasi, bukan bagian repo
+.freebuff/

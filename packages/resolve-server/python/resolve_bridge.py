@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""
+Bridge JSON untuk DaVinci Resolve.
+
+Dipanggil oleh `resolve-bridge.ts` sebagai proses terpisah: satu objek JSON di
+stdin, satu objek JSON di stdout. Error ditulis sebagai `{"error": "..."}` ke
+stderr dengan exit code 1.
+
+Semua pemanggilan API di bawah diverifikasi terhadap `fusionscript.pyi`
+(fusionscript-stubs) dan README Resolve Scripting API:
+
+  DaVinciResolveScript.scriptapp("Resolve")
+  ProjectManager.GetProjectListInCurrentFolder() -> List[str]
+  ProjectManager.GetCurrentProject() -> Project
+  Project.GetMediaPool() -> MediaPool
+  Project.GetCurrentTimeline() -> Timeline
+  MediaPool.ImportMedia(items: List[str]) -> List[MediaPoolItem]
+  MediaPool.AppendToTimeline(clipInfo: List[MediaPoolClipInfo]) -> List[TimelineItem]
+    clipInfo: mediaPoolItem, startFrame, endFrame, mediaType?, trackIndex,
+              recordFrame
+  MediaPool.GetRootFolder() -> Folder
+  Folder.GetClipList() -> List[MediaPoolItem]
+  Folder.GetSubFolderList() -> List[Folder]
+  MediaPoolItem.GetUniqueId()/GetName()/GetMediaId()/GetClipProperty("File Path")
+  Timeline.GetCurrentVideoItem() -> TimelineItem
+  TimelineItem.GetNodeGraph() -> Graph; Graph.SetLUT(nodeIndex, lutPath) -> bool
+  TimelineItem.GetStart(subframe_precision)/GetEnd(subframe_precision) -> int
+  TimelineItem.GetTrackTypeAndIndex() -> (trackType, trackIndex)
+  Project.SetCurrentRenderFormatAndCodec(format, codec) -> bool
+  Project.SetRenderSettings(settings: dict) -> bool
+  Project.AddRenderJob() -> str
+  Project.StartRendering([jobIds]) -> bool
+
+Memuat modul: `DaVinciResolveScript` dicari dulu di `PYTHONPATH`. Bila tidak
+ada, bridge menambahkan folder `Modules` bawaan instalasi Resolve
+(`RESOLVE_SCRIPT_API` bila diisi, selain itu path default per OS) dan mengisi
+`RESOLVE_SCRIPT_LIB` bila belum ada. Resolve harus berjalan agar
+`scriptapp("Resolve")` mengembalikan objek.
+"""
+
+import json
+import os
+import sys
+
+
+class BridgeError(Exception):
+    """Kesalahan yang aman ditampilkan apa adanya ke pemanggil MCP."""
+
+
+def _platform_defaults():
+    """(RESOLVE_SCRIPT_API, RESOLVE_SCRIPT_LIB) default per OS."""
+    if sys.platform == "darwin":
+        api = (
+            "/Library/Application Support/Blackmagic Design/"
+            "DaVinci Resolve/Developer/Scripting"
+        )
+        lib = (
+            "/Applications/DaVinci Resolve/DaVinci Resolve.app/"
+            "Contents/Libraries/Fusion/fusionscript.so"
+        )
+    elif sys.platform == "win32":
+        program_data = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
+        program_files = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        api = os.path.join(
+            program_data,
+            "Blackmagic Design",
+            "DaVinci Resolve",
+            "Support",
+            "Developer",
+            "Scripting",
+        )
+        lib = os.path.join(
+            program_files, "Blackmagic Design", "DaVinci Resolve", "fusionscript.dll"
+        )
+    else:
+        api = "/opt/resolve/Developer/Scripting"
+        lib = "/opt/resolve/libs/Fusion/fusionscript.so"
+    return api, lib
+
+
+def _import_api():
+    """Impor DaVinciResolveScript, menambahkan lokasi API bawaan bila perlu."""
+    try:
+        import DaVinciResolveScript as dvr_script
+
+        return dvr_script
+    except ImportError:
+        pass
+
+    api = os.environ.get("RESOLVE_SCRIPT_API") or _platform_defaults()[0]
+    modules = os.path.join(api, "Modules")
+    if modules not in sys.path:
+        sys.path.insert(0, modules)
+    if not os.environ.get("RESOLVE_SCRIPT_LIB"):
+        os.environ["RESOLVE_SCRIPT_LIB"] = _platform_defaults()[1]
+
+    try:
+        import DaVinciResolveScript as dvr_script
+    except ImportError as exc:
+        raise BridgeError(
+            "Modul DaVinciResolveScript tidak bisa diimpor (%s). Isi "
+            "PYTHONPATH dengan $RESOLVE_SCRIPT_API/Modules atau set "
+            "RESOLVE_SCRIPT_API (lihat README Resolve Scripting API)." % exc
+        )
+    return dvr_script
+
+
+_resolve_cache = None
+
+
+def _resolve():
+    global _resolve_cache
+    if _resolve_cache is None:
+        resolve = _import_api().scriptapp("Resolve")
+        if resolve is None:
+            raise BridgeError(
+                'DaVinci Resolve tidak berjalan: scriptapp("Resolve") '
+                "mengembalikan None. Jalankan Resolve (boleh dengan -nogui) "
+                "lalu coba lagi."
+            )
+        _resolve_cache = resolve
+    return _resolve_cache
+
+
+def _project():
+    project = _resolve().GetProjectManager().GetCurrentProject()
+    if project is None:
+        raise BridgeError("Tidak ada project yang terbuka di DaVinci Resolve.")
+    return project
+
+
+def _list_projects(request):
+    projects = _resolve().GetProjectManager().GetProjectListInCurrentFolder()
+    return list(projects or [])
+
+
+def _import_media(request):
+    paths = [str(path) for path in (request.get("paths") or [])]
+    if not paths:
+        raise BridgeError("paths tidak boleh kosong.")
+
+    items = _project().GetMediaPool().ImportMedia(paths)
+    if not items:
+        raise BridgeError(
+            "MediaPool.ImportMedia tidak mengembalikan MediaPoolItem untuk: %s"
+            % ", ".join(paths)
+        )
+
+    return [
+        {
+            "media_pool_item_id": str(item.GetUniqueId()),
+            "name": str(item.GetName()),
+            "media_id": str(item.GetMediaId()),
+            "path": str(item.GetClipProperty("File Path") or ""),
+        }
+        for item in items
+    ]
+
+
+_CLIP_INFO_KEYS = (
+    ("start_frame", "startFrame"),
+    ("end_frame", "endFrame"),
+    ("track_index", "trackIndex"),
+    ("record_frame", "recordFrame"),
+    ("media_type", "mediaType"),
+)
+
+
+def _clip_info(spec, item):
+    info = {"mediaPoolItem": item}
+    for wire_key, api_key in _CLIP_INFO_KEYS:
+        value = spec.get(wire_key)
+        if value is not None:
+            info[api_key] = value
+    return info
+
+
+def _iter_folder_items(folder):
+    """Item di satu folder beserta seluruh subfoldernya (depth-first)."""
+    if folder is None:
+        return
+    for item in folder.GetClipList() or []:
+        yield item
+    for subfolder in folder.GetSubFolderList() or []:
+        yield from _iter_folder_items(subfolder)
+
+
+def _media_pool_items_by_id(media_pool):
+    """Semua MediaPoolItem di Media Pool, termasuk folder aktif dan subfolder.
+
+    ImportMedia menaruh item di folder yang sedang aktif, yang tidak selalu
+    root, sedangkan AppendToTimeline butuh objek item (bukan ID). Media Pool
+    adalah satu pohon folder, jadi menelusuri root sudah mencakup folder aktif.
+    """
+    return {
+        str(item.GetUniqueId()): item
+        for item in _iter_folder_items(media_pool.GetRootFolder())
+    }
+
+
+def _append_to_timeline(request):
+    specs = request.get("clips") or []
+    if not specs:
+        raise BridgeError("clips tidak boleh kosong.")
+
+    media_pool = _project().GetMediaPool()
+    items_by_id = _media_pool_items_by_id(media_pool)
+
+    clip_infos = []
+    for spec in specs:
+        item_id = str(spec.get("media_pool_item_id") or "")
+        item = items_by_id.get(item_id)
+        if item is None:
+            raise BridgeError(
+                "MediaPoolItem %r tidak ada di Media Pool project aktif "
+                "(import dulu lewat resolve_import_media)." % item_id
+            )
+        clip_infos.append(_clip_info(spec, item))
+
+    appended = media_pool.AppendToTimeline(clip_infos)
+    if not appended:
+        raise BridgeError(
+            "MediaPool.AppendToTimeline tidak mengembalikan TimelineItem."
+        )
+
+    result = []
+    for item in appended:
+        track_type, track_index = item.GetTrackTypeAndIndex()
+        result.append(
+            {
+                "timeline_item_id": str(item.GetUniqueId()),
+                "name": str(item.GetName()),
+                "start_frame": int(item.GetStart(False)),
+                "end_frame": int(item.GetEnd(False)),
+                "track_index": int(track_index),
+                "media_type": "audio" if track_type == "audio" else "video",
+            }
+        )
+    return result
+
+
+def _apply_lut(request):
+    lut_path = request.get("lut_path")
+    if not lut_path:
+        raise BridgeError("lut_path tidak boleh kosong.")
+    node_index = int(request.get("node_index") or 1)
+
+    timeline = _project().GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.")
+    item = timeline.GetCurrentVideoItem()
+    if item is None:
+        raise BridgeError(
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video."
+        )
+    graph = item.GetNodeGraph()
+    if graph is None:
+        raise BridgeError("Clip di playhead tidak punya Node Graph.")
+
+    return {
+        "ok": bool(graph.SetLUT(node_index, str(lut_path))),
+        "lut_path": str(lut_path),
+        "node_index": node_index,
+        "clip_name": item.GetName() or None,
+    }
+
+
+def _set_render_job(request):
+    render_format = request.get("format")
+    codec = request.get("codec")
+    settings = request.get("settings") or {}
+    if not render_format or not codec:
+        raise BridgeError("format dan codec wajib diisi.")
+
+    project = _project()
+    if not project.SetCurrentRenderFormatAndCodec(str(render_format), str(codec)):
+        raise BridgeError(
+            "SetCurrentRenderFormatAndCodec menolak format %r + codec %r."
+            % (render_format, codec)
+        )
+    if settings and not project.SetRenderSettings(settings):
+        raise BridgeError(
+            "SetRenderSettings menolak settings: %s" % json.dumps(settings)
+        )
+
+    job_id = project.AddRenderJob()
+    if not job_id:
+        raise BridgeError("AddRenderJob tidak mengembalikan job id.")
+
+    return {
+        "job_id": str(job_id),
+        "format": str(render_format),
+        "codec": str(codec),
+        "settings": settings,
+    }
+
+
+def _start_render(request):
+    job_ids = [str(job_id) for job_id in (request.get("job_ids") or [])]
+    project = _project()
+    if job_ids:
+        ok = project.StartRendering(job_ids)
+    else:
+        ok = project.StartRendering()
+    return {"ok": bool(ok), "job_ids": job_ids}
+
+
+OPERATIONS = {
+    "list_projects": _list_projects,
+    "import_media": _import_media,
+    "append_to_timeline": _append_to_timeline,
+    "apply_lut": _apply_lut,
+    "set_render_job": _set_render_job,
+    "start_render": _start_render,
+}
+
+
+def _fail(message):
+    sys.stderr.write(json.dumps({"error": message}))
+    sys.stderr.flush()
+    sys.exit(1)
+
+
+def main():
+    try:
+        request = json.loads(sys.stdin.read() or "{}")
+    except ValueError as exc:
+        _fail("Request bridge bukan JSON: %s" % exc)
+    if not isinstance(request, dict):
+        _fail("Request bridge harus berupa objek JSON.")
+
+    handler = OPERATIONS.get(request.get("op"))
+    if handler is None:
+        _fail("Operasi bridge tidak dikenal: %r" % (request.get("op"),))
+
+    try:
+        result = handler(request)
+    except BridgeError as exc:
+        _fail(str(exc))
+        return
+
+    sys.stdout.write(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,275 @@
+# MCP Resolve + CapCut (skeleton)
+
+Dua server MCP terpisah, total **14 tool** berbasis tugas:
+
+| Server | Entry | Tool |
+| --- | --- | --- |
+| DaVinci Resolve | `packages/resolve-server` | 6 |
+| CapCut | `packages/capcut-server` | 8 |
+
+Bridge Resolve **nyata untuk 6 tool**: setiap tool menjalankan helper Python
+`packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
+`RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
+yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
+satu hasil JSON dibaca dari stdout; error helper datang sebagai
+`{"error": "..."}` di stderr. Resolve harus berjalan saat tool dipanggil —
+tanpa Resolve, tool mengembalikan pesan error yang jelas, bukan hasil palsu.
+Satu panggilan dibatasi 120 detik (`RESOLVE_TIMEOUT_MS`) dan output lebih dari
+8 MB menghentikan proses.
+
+Modul `DaVinciResolveScript` dicari di `PYTHONPATH` lebih dulu; bila tidak ada,
+helper menambahkan folder `Modules` dari `RESOLVE_SCRIPT_API` (atau path default
+per OS: macOS `/Library/Application Support/.../Developer/Scripting`, Windows
+`%PROGRAMDATA%\...\Scripting`, Linux `/opt/resolve/Developer/Scripting`) dan
+mengisi `RESOLVE_SCRIPT_LIB` bila belum diset.
+
+Bridge CapCut **nyata untuk 8 tool**: semuanya menjalankan binary `capcut-cli`
+(override lewat env `CAPCUT_CLI`) lalu mem-parse stdout JSON-nya. Nilai waktu MCP
+dalam microsecond dikonversi ke `"<µs/1000>ms"`, karena positional waktu CLI
+hanya menerima detik/`ms`/clock dan angka polos dibaca sebagai detik.
+
+Karena `capcut-cli` membaca `draft_content.json`, mengubahnya, lalu menulisnya
+kembali, command untuk **draft yang sama** dijalankan berurutan lewat antrean
+per `draft_path` (path dinormalisasi lebih dulu) — dua tool call paralel tidak
+bisa saling menimpa perubahan. Draft berbeda tetap berjalan paralel, dan
+command yang gagal tidak menghalangi command berikutnya di antrean. `info` ikut
+antre, karena membacanya saat command lain menulis bisa menghasilkan JSON
+separuh jadi. `init` dikunci per nama draft (path draft barunya baru diketahui
+dari hasil CLI), jadi jalankan `capcut_init_draft` lebih dulu sebelum tool lain
+menyasar draft yang baru dibuat. Dua hal yang tidak ditangani: path yang sama
+dengan huruf besar/kecil berbeda (filesystem macOS/Windows case-insensitive)
+dianggap draft berbeda, dan relative path dinormalisasi terhadap direktori kerja
+server.
+
+Setiap pemanggilan `capcut-cli` dibatasi 60 detik (override lewat env
+`CAPCUT_TIMEOUT_MS`, dalam milidetik). Bila CLI menggantung atau output-nya
+melebihi 8 MB, **seluruh process tree** dihentikan — process group di POSIX
+(anak di-spawn `detached`), `taskkill /PID <pid> /T /F` di Windows — sehingga
+proses cucu dari wrapper (`sh`, `npm exec`, ...) tidak tertinggal. Pipe yang
+diwarisi cucu juga ditutup agar `close` tidak menggantung. Tool
+mengembalikan error yang menyebut command dan penyebabnya, bukan menunggu
+selamanya.
+
+Saat server MCP sendiri berhenti (SIGTERM, SIGINT, client menutup stdin, crash
+yang memicu `exit`), CLI yang masih berjalan dibunuh beserta turunannya lewat
+`killActiveCommands()`, sehingga anak `detached` tidak menjadi yatim yang terus
+menulis draft. Transport stdio di SDK hanya mendengarkan `data`/`error`, jadi EOF
+pada stdin ditangani sendiri oleh server dan diperlakukan seperti SIGTERM. Hanya
+SIGKILL pada server yang tidak bisa ditangani (batas OS).
+
+Regresi proses yatim dijaga oleh `npm test`:
+
+- `scripts/process-tree.test.mjs` — wrapper `sh` meninggalkan `sleep 30`; cucu
+  harus mati setelah timeout.
+- `scripts/shutdown.test.mjs` — SIGTERM dikirim ke server saat sebuah tool call
+  menunggu CLI yang menggantung; CLI dan cucunya harus mati.
+- `scripts/stdin-close.test.mjs` — client menutup stdin (EOF, tanpa sinyal) saat
+  CLI menggantung; server harus keluar sendiri dan CLI beserta cucunya mati.
+- `scripts/capcut-queue.test.mjs` — command (dua dan tiga sekaligus) pada draft
+yang sama berjalan berurutan, draft berbeda paralel, path dinormalisasi, `info`
+ikut antre, dan error tidak memblokir antrean.
+- `scripts/mcp-tools.test.mjs` — `tools/list` dari kedua server: setiap tool
+  punya empat hint boolean dan `outputSchema` objek, hanya tool baca yang
+  `readOnlyHint: true`; satu tool call nyata memastikan sukses membawa
+  `structuredContent` dan error tetap `isError`.
+- `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
+  flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
+  CLI palsu yang mengembalikan output terverifikasi.
+- `scripts/resolve-commands.test.mjs` — pemetaan 6 tool Resolve ke payload JSON
+  helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
+  diisi) dan propagasi error helper, memakai "python" palsu.
+- `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
+  `DaVinciResolveScript` tiruan yang mencatat panggilan: urutan/argumen API
+  (`Graph.SetLUT`, `AppendToTimeline` dengan key camelCase, `SetRenderSettings`,
+  `StartRendering`), bentuk output, serta error saat Resolve atau clip di
+  playhead tidak ada. Dilewati bila `python3` tidak tersedia.
+- `scripts/live.test.mjs` — uji opt-in (lewat env) bentuk output **nyata**
+  `capcut-cli` dan helper Resolve terhadap `outputSchema`; dilewati dengan pesan
+  jelas bila aplikasinya tidak tersedia, dan tidak berjalan sama sekali tanpa env.
+
+## Uji live (opt-in)
+
+`scripts/live.test.mjs` memverifikasi bentuk output aplikasi sungguhan terhadap
+`outputSchema` tool. Validasinya dilakukan SDK saat tool call, jadi tool call
+sukses berarti CLI/helper mengembalikan bentuk yang sesuai kontrak — mismatch
+tetap gagal. Tanpa env di bawah, seluruh berkas dilewati, jadi `npm test` tetap
+cepat dan tidak butuh aplikasi apa pun.
+
+| Env | Yang diuji |
+| --- | --- |
+| `CAPCUT_LIVE_DRAFT` | path `draft_content.json` yang sudah ada → `capcut_get_draft_info` (tidak mengubah draft) |
+| `CAPCUT_LIVE_PROJECT` | nama project baru → `capcut_init_draft` (mendaftarkan project ke CapCut), lalu `capcut_add_text` |
+| `CAPCUT_LIVE_MEDIA` | file video/gambar → `capcut_add_video`, lalu `add_transition`/`set_speed`/`set_volume` pada segment itu |
+| `CAPCUT_LIVE_AUDIO` | file audio → `capcut_add_audio` |
+| `RESOLVE_LIVE=1` | `resolve_list_projects` lewat helper Python sungguhan (`1`/`true`/`yes`) |
+
+```bash
+CAPCUT_LIVE_DRAFT="$HOME/Movies/draft/draft_content.json" npm test
+CAPCUT_LIVE_PROJECT=uji-live CAPCUT_LIVE_MEDIA=/path/klip.mp4 npm test
+RESOLVE_LIVE=1 npm test
+```
+
+Path env harus menunjuk file yang ada; path kosong, tidak ditemukan, atau berupa
+direktori membuat subtes terkait dilewati dengan alasannya. Bila binary
+`capcut-cli`/Python tidak ada atau Resolve tidak berjalan, subtes dilewati
+dengan pesan dari aplikasinya; bentuk output yang menyimpang tetap gagal. `init` membuat project baru di CapCut, jadi pakai nama sekali-pakai.
+Tool Resolve yang mengubah project (import, append, LUT, render) tidak
+dijalankan otomatis oleh harness ini.
+
+## Tool
+
+### Server Resolve (6)
+
+| Tool | Parameter | Output |
+| --- | --- | --- |
+| `resolve_list_projects` | – | `{ ok, projects: string[] }` |
+| `resolve_import_media` | `paths: string[]` | `{ ok, imported: [{media_pool_item_id, name, media_id, path}], count }` |
+| `resolve_append_to_timeline` | `clips: [{media_pool_item_id, start_frame?, end_frame?, track_index?, record_frame?, media_type?}]` | `{ ok, appended: [{timeline_item_id, name, start_frame, end_frame, track_index, media_type}], count }` |
+| `resolve_apply_lut` | `lut_path`, `node_index` (default 1) | `{ ok, lut_path, node_index, clip_name }` |
+| `resolve_set_render_job` | `format`, `codec`, `settings?` | `{ ok, job_id, format, codec, settings }` |
+| `resolve_start_render` | `job_ids?: string[]` | `{ ok, job_ids }` |
+
+Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
+`ProjectManager.GetProjectListInCurrentFolder()`, `MediaPool.ImportMedia(items)`,
+`MediaPool.AppendToTimeline(clipInfo)`, `Graph.SetLUT(nodeIndex, lutPath)`,
+`SetCurrentRenderFormatAndCodec`, `SetRenderSettings`, `AddRenderJob`,
+`StartRendering`.
+
+### Server CapCut (8)
+
+| Tool | Parameter | Output |
+| --- | --- | --- |
+| `capcut_get_draft_info` | `draft_path` | `{ id, name, duration_us, fps, width, height, ratio, tracks, segments, platform, material_types, materials_with_items, material_summary: [{type, count}] }` |
+| `capcut_init_draft` | `name`, `ratio` (16:9/9:16/1:1/4:3/3:4), `width`+`height?` | `{ ok, name, draft_path, file_path, registered, canvas, template }` |
+| `capcut_add_video` | `draft_path`, `path`, `start_us`, `duration_us`, `width?`, `height?`, `track_name` | `{ ok, segment_id, material_id, track_id, path, start_us, duration_us, duration_source, width, height, dimension_source, media_probe, registration }` |
+| `capcut_add_audio` | `draft_path`, `path`, `start_us`, `duration_us`, `volume`, `track_name` | `{ ok, segment_id, material_id, track_id, path, start_us, duration_us, duration_source, media_probe, registration }` |
+| `capcut_add_text` | `draft_path`, `text`, `start_us`, `duration_us`, `font_size`, `color`, `alignment`, `x?`, `y?`, `track_name` | `{ ok, segment_id, material_id, track_id, text, start_us, duration_us }` |
+| `capcut_add_transition` | `draft_path`, `segment_id`, `slug`, `duration_us?` | `{ ok, segmentId, transition_id, name, duration_us }` |
+| `capcut_set_speed` | `draft_path`, `segment_id` (≥6 char), `multiplier` (>0) | `{ ok, id, old_speed, new_speed }` |
+| `capcut_set_volume` | `draft_path`, `segment_id` (≥6 char), `volume` (≥0) | `{ ok, id, old_volume, new_volume }` |
+
+Nilai `volume` diteruskan apa adanya ke CLI: `capcut volume` hanya menolak nilai
+< 0 (`Volume must be >= 0`); nilai > 1 diterima CLI (1.0 = volume asli).
+
+`duration_us: 0` pada add-video/add-audio menghilangkan positional durasi, agar
+CLI memprobe durasi file (`duration_source: "ffprobe"`). `width`/`height`
+hanya dikirim bila diberikan; selain itu CLI memprobe dimensi. Inisialisasi
+memakai `--width`+`--height` bila keduanya ada, selain itu `--ratio`.
+
+Dasar verifikasi: `capcut-cli` 0.39.1, dijalankan pada draft nyata. Bentuk
+output yang terverifikasi:
+
+```
+capcut init <name> [--ratio <r> | --width --height]
+  -> {ok, name, draft_path, file_path, registered, canvas, template}
+capcut info <project>
+  -> {id, name, duration_us, fps, width, height, ratio, tracks, segments,
+      platform, material_types, materials_with_items,
+      material_summary: [{type, count}]}          # type = nama grup, mis. "audios"
+capcut add-video <project> <file> <start> [duration] [--width --height]
+  -> {ok, segment_id, material_id, track_id, path, start_us, duration_us,
+      duration_source, width, height, dimension_source, media_probe,
+      registration}
+capcut add-audio <project> <file> <start> [duration] [--volume]
+  -> {ok, segment_id, material_id, track_id, path, start_us, duration_us,
+      duration_source, media_probe, registration}
+capcut add-text <project> <start> <duration> <text> [--font-size --color
+      --align --x --y]
+  -> {ok, segment_id, material_id, track_id, text, start_us, duration_us}
+capcut transition <project> <id> <slug> [--duration <time>]
+  -> {ok, segmentId, transition_id, name, duration_us}
+capcut speed <project> <id> <multiplier>
+  -> {ok, id, old_speed, new_speed}              # multiplier > 0
+capcut volume <project> <id> <level>
+  -> {ok, id, old_volume, new_volume}            # level < 0 ditolak
+```
+
+Uji pada draft hasil `capcut init`: kedelapan command mengembalikan bentuk di
+atas; `add-text 1500ms 2500ms` menghasilkan `start_us: 1500000, duration_us:
+2500000`, `transition` tanpa `--duration` memakai durasi bawaan slug (mis.
+466666 µs untuk `dissolve`), dan `speed 0` ditolak dengan `Speed must be a
+positive number`.
+
+## Anotasi dan output tool
+
+Setiap tool mendaftarkan anotasi MCP (`readOnlyHint`, `destructiveHint`,
+`idempotentHint`, `openWorldHint`) dan `outputSchema` zod, jadi client bisa
+tahu tool mana yang aman dipanggil otomatis. Hasil sukses dikirim sebagai
+`structuredContent` yang divalidasi SDK terhadap schema itu; teks JSON tetap
+disertakan untuk client lama. Hasil error tetap `isError` tanpa
+`structuredContent` (SDK tidak memvalidasi hasil error). `openWorldHint` selalu
+`false` karena keduanya hanya menyentuh aplikasi lokal.
+
+| Tool | readOnly | destructive | idempotent |
+| --- | --- | --- | --- |
+| `resolve_list_projects` | ✓ | – | ✓ |
+| `resolve_import_media` | – | – | – |
+| `resolve_append_to_timeline` | – | – | – |
+| `resolve_apply_lut` | – | ✓ | ✓ |
+| `resolve_set_render_job` | – | ✓ | – |
+| `resolve_start_render` | – | – | – |
+| `capcut_get_draft_info` | ✓ | – | ✓ |
+| `capcut_init_draft` | – | ✓ | – |
+| `capcut_add_video` / `add_audio` / `add_text` / `add_transition` | – | – | – |
+| `capcut_set_speed` | – | ✓ | ✓ |
+| `capcut_set_volume` | – | ✓ | ✓ |
+
+`destructive` berarti menimpa state yang sudah ada (speed/volume/LUT, render
+settings, atau project dengan nama sama pada `init`), bukan menghapus data.
+Field output yang bentuk aslinya belum teramati persis (`registration`,
+`dimension_source`, isi `media_probe`) sengaja bertipe `unknown` di schema,
+supaya bentuk yang tidak terduga tidak menggagalkan tool call.
+
+## Struktur
+
+```
+packages/resolve-server/
+  src/index.ts        # registrasi 6 tool (stdio)
+  src/schemas.ts      # skema parameter (zod)
+  src/outputs.ts      # skema output / structuredContent (zod)
+  src/handlers.ts     # handler -> bridge
+  src/resolve-bridge.ts     # kontrak bertipe + pemanggilan helper Python
+  python/resolve_bridge.py  # helper fusionscript (JSON stdin/stdout)
+packages/capcut-server/src/
+  index.ts            # registrasi 8 tool (stdio)
+  schemas.ts          # skema parameter (zod)
+  outputs.ts          # skema output / structuredContent (zod)
+  handlers.ts         # handler -> bridge
+  capcut-bridge.ts    # kontrak bertipe + pemanggilan `capcut` CLI
+scripts/smoke.mjs     # handshake stdio, cek jumlah + nama tool
+scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI penggantung,
+                              skenario penghentian, cleanup
+```
+
+## Menjalankan
+
+```bash
+npm install
+npm run build
+npm run smoke          # cek 6 + 8 tool teregistrasi
+npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
+```
+
+Konfigurasi client MCP (contoh):
+
+```json
+{
+  "mcpServers": {
+    "resolve": { "command": "node", "args": ["/path/ke/packages/resolve-server/dist/index.js"] },
+    "capcut":  { "command": "node", "args": ["/path/ke/packages/capcut-server/dist/index.js"] }
+  }
+}
+```
+
+## Catatan Resolve
+
+- `resolve_apply_lut` bekerja pada clip video di playhead. `Graph.SetLUT` hanya
+  berhasil untuk LUT yang sudah dikenal Resolve (`Project.RefreshLUTList`), jadi
+  LUT yang baru ditambahkan perlu di-refresh dulu dari sisi Resolve.
+- `resolve_append_to_timeline` mencari `MediaPoolItem` dengan menelusuri pohon
+  folder dari root (termasuk folder aktif dan subfolder), bukan hanya clip di
+  root — `ImportMedia` menaruh item di folder yang sedang aktif.
+- `resolve_start_render` meneruskan nilai balik `Project.StartRendering()` apa
+  adanya; API mengembalikan `false` bila render tidak bisa dimulai.
+- Belum ada tool status/progress render; keenam tool di atas hanya yang
+  pemanggilan API-nya terverifikasi di `fusionscript.pyi`.

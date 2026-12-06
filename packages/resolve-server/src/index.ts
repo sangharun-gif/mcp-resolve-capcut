@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+/**
+ * Server MCP DaVinci Resolve — 6 tool berbasis tugas.
+ *
+ * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
+ * hanya mendaftarkan tool beserta skema parameternya.
+ */
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+
+import { createHandlers } from "./handlers.js";
+import {
+  appendToTimelineOutput,
+  applyLutOutput,
+  importMediaOutput,
+  listProjectsOutput,
+  setRenderJobOutput,
+  startRenderOutput,
+} from "./outputs.js";
+import {
+  appendToTimelineInput,
+  applyLutInput,
+  importMediaInput,
+  setRenderJobInput,
+  startRenderInput,
+} from "./schemas.js";
+import { createBridge } from "./resolve-bridge.js";
+
+const bridge = createBridge();
+const handlers = createHandlers(bridge);
+
+const server = new McpServer({
+  name: "resolve-mcp",
+  version: "0.1.0",
+});
+
+/**
+ * Bungkus hasil handler jadi hasil MCP: `structuredContent` (divalidasi SDK
+ * terhadap outputSchema tool) plus teks JSON; error jadi isError, bukan crash.
+ */
+function reply(result: object) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+    structuredContent: result as Record<string, unknown>,
+  };
+}
+
+function fail(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: `Error: ${message}` }],
+  };
+}
+
+server.registerTool(
+  "resolve_list_projects",
+  {
+    title: "List projects in current folder",
+    description:
+      "Mengembalikan nama project di folder Project Manager yang sedang dibuka. " +
+      "Membungkus ProjectManager.GetProjectListInCurrentFolder().",
+    inputSchema: {},
+    outputSchema: listProjectsOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      return reply(await handlers.resolveListProjects());
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_import_media",
+  {
+    title: "Import media into Media Pool",
+    description:
+      "Mengimpor satu atau lebih file media ke Media Pool project aktif. " +
+      "Membungkus MediaPool.ImportMedia(items).",
+    inputSchema: importMediaInput,
+    outputSchema: importMediaOutput,
+    annotations: {
+      readOnlyHint: false,
+      // Menambah item ke Media Pool; item yang sudah ada tidak diubah.
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveImportMedia(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_append_to_timeline",
+  {
+    title: "Append clips to timeline",
+    description:
+      "Menempelkan satu atau lebih clip ke timeline aktif pada track dan frame " +
+      "yang ditentukan. Membungkus MediaPool.AppendToTimeline(clipInfo).",
+    inputSchema: appendToTimelineInput,
+    outputSchema: appendToTimelineOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveAppendToTimeline(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_apply_lut",
+  {
+    title: "Apply LUT to clip at playhead",
+    description:
+      "Memasang LUT .cube ke node tertentu pada clip video di posisi playhead. " +
+      "Membungkus Timeline.GetCurrentVideoItem() → GetNodeGraph() → Graph.SetLUT().",
+    inputSchema: applyLutInput,
+    outputSchema: applyLutOutput,
+    annotations: {
+      readOnlyHint: false,
+      // Menimpa LUT pada node; LUT sebelumnya tidak bisa dikembalikan.
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveApplyLut(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_set_render_job",
+  {
+    title: "Configure a render job",
+    description:
+      "Mengatur format/codec, menerapkan render settings, lalu menambahkan job ke " +
+      "Render Queue. Tidak memulai render. Membungkus " +
+      "SetCurrentRenderFormatAndCodec(), SetRenderSettings(), AddRenderJob().",
+    inputSchema: setRenderJobInput,
+    outputSchema: setRenderJobOutput,
+    annotations: {
+      readOnlyHint: false,
+      // Menimpa format/codec project dan menambah job baru tiap panggilan.
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveSetRenderJob(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_start_render",
+  {
+    title: "Start rendering queued jobs",
+    description:
+      "Memulai render untuk job tertentu, atau seluruh Render Queue bila job_ids " +
+      "kosong. Membungkus Project.StartRendering(jobIds).",
+    inputSchema: startRenderInput,
+    outputSchema: startRenderOutput,
+    annotations: {
+      readOnlyHint: false,
+      // Memulai render: menghasilkan file, tidak menghapus data project.
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveStartRender(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+const transport = new StdioServerTransport();
+await server.connect(transport);
+console.error("[resolve-mcp] server siap (stdio), 6 tool terdaftar");

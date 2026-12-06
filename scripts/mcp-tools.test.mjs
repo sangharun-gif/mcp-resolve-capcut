@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * Regresi metadata tool MCP: anotasi (readOnlyHint/destructiveHint/
+ * idempotentHint/openWorldHint) dan outputSchema yang dipakai client untuk
+ * memutuskan apakah sebuah tool boleh dipanggil otomatis.
+ *
+ * Yang diperiksa lewat `tools/list` dari kedua server:
+ * - setiap tool punya keempat hint bertipe boolean;
+ * - hanya tool baca (info/list) yang `readOnlyHint: true`, dan tool baca tidak
+ *   pernah `destructiveHint: true` (aturan spec MCP);
+ * - setiap tool punya outputSchema objek.
+ *
+ * Lalu satu `tools/call` ke server CapCut memastikan hasil sukses membawa
+ * `structuredContent` yang lolos validasi outputSchema, dan hasil error tetap
+ * `isError` tanpa structuredContent.
+ *
+ *   npm test
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+import {
+  capcutServerPath,
+  openMcpSession,
+  resolveServerPath,
+} from "./mcp-test-harness.mjs";
+
+/** CLI palsu: sukses dengan JSON `set_volume`; volume 0 = jalur error. */
+const FAKE_CLI = `#!/usr/bin/env node
+const argv = process.argv.slice(2);
+if (argv[argv.length - 1] === "0") {
+  process.stderr.write(JSON.stringify({ error: "volume 0 ditolak" }));
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify({
+  ok: true,
+  id: "seg-1",
+  segment_id: "seg-1",
+  old_volume: 1,
+  new_volume: 2,
+}));
+`;
+
+/** ID segment harus ≥ 6 karakter (batas skema input CapCut). */
+const SEG = "segment-1";
+
+/** Tool baca: satu-satunya yang boleh `readOnlyHint: true`. */
+const READ_ONLY_TOOLS = new Set(["capcut_get_draft_info", "resolve_list_projects"]);
+
+test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-tools-"));
+  const cliPath = join(dir, "fake-capcut.mjs");
+  await writeFile(cliPath, FAKE_CLI);
+  await chmod(cliPath, 0o755);
+
+  const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
+  const servers = [
+    { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 8 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 6 },
+  ];
+
+  try {
+    for (const { label, scriptPath, env, tools } of servers) {
+      await t.test(`${label}: hints dan outputSchema lengkap`, async () => {
+        const session = openMcpSession({ scriptPath, clientName: "mcp-tools-test", env });
+        try {
+          await session.initialize();
+          const { result } = await session.request(2, "tools/list");
+          assert.equal(result.tools.length, tools);
+
+          for (const tool of result.tools) {
+            const hints = tool.annotations ?? {};
+            for (const name of [
+              "readOnlyHint",
+              "destructiveHint",
+              "idempotentHint",
+              "openWorldHint",
+            ]) {
+              assert.equal(typeof hints[name], "boolean", `${tool.name}: ${name} bukan boolean`);
+            }
+            assert.equal(
+              hints.readOnlyHint,
+              READ_ONLY_TOOLS.has(tool.name),
+              `${tool.name}: readOnlyHint tidak sesuai`,
+            );
+            if (hints.readOnlyHint) {
+              assert.equal(hints.destructiveHint, false, `${tool.name}: tool baca tidak destructive`);
+            }
+            assert.equal(tool.outputSchema?.type, "object", `${tool.name}: outputSchema bukan objek`);
+            assert.ok(
+              tool.outputSchema.properties && Object.keys(tool.outputSchema.properties).length > 0,
+              `${tool.name}: outputSchema tanpa properti`,
+            );
+          }
+        } finally {
+          session.stop();
+        }
+      });
+    }
+
+    await t.test("hasil sukses membawa structuredContent, error tetap isError", async () => {
+      const session = openMcpSession({
+        scriptPath: capcutServerPath,
+        clientName: "mcp-tools-test",
+        env: capcutEnv,
+      });
+      const call = (id, volume) =>
+        session.request(id, "tools/call", {
+          name: "capcut_set_volume",
+          arguments: { draft_path: "/tmp/draft/draft_content.json", segment_id: SEG, volume },
+        });
+      try {
+        await session.initialize();
+
+        const ok = (await call(2, 0.5)).result;
+        assert.equal(ok.isError, undefined);
+        assert.equal(ok.structuredContent.new_volume, 2);
+        assert.equal(JSON.parse(ok.content[0].text).new_volume, 2);
+
+        const failed = (await call(3, 0)).result;
+        assert.equal(failed.isError, true);
+        assert.equal(failed.structuredContent, undefined);
+        assert.match(failed.content[0].text, /volume 0 ditolak/);
+      } finally {
+        session.stop();
+      }
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

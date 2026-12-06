@@ -1,0 +1,20 @@
+{
+  "name": "mcp-resolve-capcut",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Skeleton dua server MCP berbasis tugas: DaVinci Resolve (6 tool) + CapCut (8 tool)",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @mcp/resolve-server && npm run build -w @mcp/capcut-server",
+    "typecheck": "npm run typecheck -w @mcp/resolve-server && npm run typecheck -w @mcp/capcut-server",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "npm run build && node --test scripts/process-tree.test.mjs scripts/shutdown.test.mjs scripts/stdin-close.test.mjs scripts/capcut-commands.test.mjs scripts/capcut-queue.test.mjs scripts/mcp-tools.test.mjs scripts/resolve-commands.test.mjs scripts/resolve-python.test.mjs scripts/live.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

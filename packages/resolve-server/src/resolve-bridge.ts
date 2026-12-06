@@ -1,0 +1,289 @@
+/**
+ * Jembatan ke DaVinci Resolve.
+ *
+ * Resolve tidak punya SDK Node: API-nya adalah modul Python `fusionscript`
+ * yang hanya hidup di dalam proses Resolve (atau lewat remote scripting).
+ * Bridge ini karena itu menjalankan helper Python
+ * (`python/resolve_bridge.py`) yang memuat `DaVinciResolveScript`, lalu
+ * bertukar satu objek JSON lewat stdin/stdout:
+ *
+ *   stdin : {"op": "<nama>", ...parameter}
+ *   stdout: hasil JSON
+ *   error : {"error": "..."} di stderr + exit code 1
+ *
+ * Helper itu memanggil API yang sudah diverifikasi terhadap `fusionscript.pyi`
+ * dan README Resolve Scripting API:
+ *   ProjectManager.GetProjectListInCurrentFolder()
+ *   MediaPool.ImportMedia(items)
+ *   MediaPool.GetRootFolder() + Folder.GetClipList()/GetSubFolderList()
+ *     (mencari MediaPoolItem di seluruh pohon folder)
+ *   MediaPool.AppendToTimeline(clipInfo)
+ *   Timeline.GetCurrentVideoItem() -> GetNodeGraph() -> Graph.SetLUT()
+ *   Project.SetCurrentRenderFormatAndCodec / SetRenderSettings /
+ *     AddRenderJob / StartRendering
+ *
+ * Resolve harus berjalan saat tool dipanggil; tanpa Resolve, helper
+ * mengembalikan pesan error yang jelas, bukan hasil palsu.
+ */
+
+import { spawn } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+/** Interpreter Python; override lewat env RESOLVE_PYTHON. */
+const PYTHON = process.env.RESOLVE_PYTHON ?? "python3";
+
+/** Helper fusionscript; override lewat env RESOLVE_BRIDGE_SCRIPT. */
+const BRIDGE_SCRIPT =
+  process.env.RESOLVE_BRIDGE_SCRIPT ??
+  resolve(dirname(fileURLToPath(import.meta.url)), "../python/resolve_bridge.py");
+
+/**
+ * Batas waktu satu pemanggilan bridge (default 120 detik, lebih longgar dari
+ * CapCut karena impor media bisa lama); override lewat env RESOLVE_TIMEOUT_MS.
+ */
+const RESOLVE_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.RESOLVE_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : 120_000;
+})();
+
+/** Batas ukuran stdout/stderr sebelum proses dihentikan. */
+const RESOLVE_MAX_BUFFER = 8 * 1024 * 1024;
+
+export interface ResolveBridge {
+  /** ProjectManager.GetProjectListInCurrentFolder() -> List[str] */
+  listProjects(): Promise<string[]>;
+
+  /** MediaPool.ImportMedia(items) -> List[MediaPoolItem] */
+  importMedia(paths: string[]): Promise<ImportedClip[]>;
+
+  /** MediaPool.AppendToTimeline(clipInfo) -> List[TimelineItem] */
+  appendToTimeline(clips: TimelineClipSpec[]): Promise<AppendedClip[]>;
+
+  /** Graph.SetLUT(nodeIndex, lutPath) -> bool */
+  applyLut(lutPath: string, nodeIndex: number): Promise<LutResult>;
+
+  /** SetCurrentRenderFormatAndCodec + SetRenderSettings + AddRenderJob -> str */
+  setRenderJob(input: RenderJobSpec): Promise<RenderJobResult>;
+
+  /** StartRendering(jobIds) -> bool */
+  startRender(jobIds?: string[]): Promise<RenderStartResult>;
+}
+
+export interface ImportedClip {
+  /** MediaPoolItem.GetUniqueId() */
+  media_pool_item_id: string;
+  /** MediaPoolItem.GetName() */
+  name: string;
+  /** MediaPoolItem.GetMediaId() */
+  media_id: string;
+  /** MediaPoolItem.GetClipProperty("File Path") */
+  path: string;
+}
+
+export interface TimelineClipSpec {
+  media_pool_item_id: string;
+  start_frame?: number;
+  end_frame?: number;
+  track_index?: number;
+  record_frame?: number;
+  media_type?: 1 | 2;
+}
+
+export interface AppendedClip {
+  /** TimelineItem.GetUniqueId() */
+  timeline_item_id: string;
+  /** TimelineItem.GetName() */
+  name: string;
+  /** TimelineItem.GetStart(False) */
+  start_frame: number;
+  /** TimelineItem.GetEnd(False) */
+  end_frame: number;
+  /** TimelineItem.GetTrackTypeAndIndex() */
+  track_index: number;
+  /** Dari trackType TimelineItem: "audio" atau "video". */
+  media_type: "video" | "audio";
+}
+
+export interface LutResult {
+  ok: boolean;
+  lut_path: string;
+  node_index: number;
+  /** TimelineItem.GetName() clip di playhead. */
+  clip_name: string | null;
+}
+
+export interface RenderJobSpec {
+  format: string;
+  codec: string;
+  settings?: Record<string, string | number | boolean>;
+}
+
+export interface RenderJobResult {
+  job_id: string;
+  format: string;
+  codec: string;
+  settings: Record<string, string | number | boolean>;
+}
+
+export interface RenderStartResult {
+  ok: boolean;
+  job_ids: string[];
+}
+
+type BridgeRequest = Record<string, unknown>;
+
+/** Error helper dari stderr `{"error": "..."}`; undefined bila bukan JSON itu. */
+function parseBridgeError(stderr: string): string | undefined {
+  try {
+    const parsed = JSON.parse(stderr) as { error?: unknown };
+    if (typeof parsed.error === "string" && parsed.error.trim()) {
+      return parsed.error;
+    }
+  } catch {
+    // Bukan JSON (mis. traceback Python): pemanggil memakai teks mentahnya.
+  }
+  return undefined;
+}
+
+function timeoutError(): Error {
+  return new Error(
+    `Bridge Resolve tidak selesai dalam ${RESOLVE_TIMEOUT_MS / 1000} detik dan ` +
+      `dihentikan (script: ${BRIDGE_SCRIPT}). Naikkan batas waktu lewat env ` +
+      `RESOLVE_TIMEOUT_MS.`,
+  );
+}
+
+function maxBufferError(): Error {
+  return new Error(
+    `Output bridge Resolve melebihi ${RESOLVE_MAX_BUFFER / (1024 * 1024)} MB dan ` +
+      `diproses berhenti (script: ${BRIDGE_SCRIPT}).`,
+  );
+}
+
+function pythonError(error: NodeJS.ErrnoException): Error {
+  if (error.code === "ENOENT") {
+    return new Error(
+      `Interpreter Python tidak ditemukan ("${PYTHON}"). Set env RESOLVE_PYTHON ` +
+        `ke python3 yang bisa memuat DaVinciResolveScript.`,
+    );
+  }
+  return new Error(error.message || "Bridge Resolve gagal dijalankan");
+}
+
+function bridgeFailure(
+  code: number | null,
+  signal: NodeJS.Signals | null,
+  stderr: string,
+): Error {
+  const cliError = parseBridgeError(stderr);
+  if (cliError) return new Error(cliError);
+  if (signal) {
+    return new Error(
+      `Bridge Resolve dihentikan oleh sinyal ${signal} sebelum selesai` +
+        (stderr ? `: ${stderr}` : "."),
+    );
+  }
+  return new Error(
+    `Bridge Resolve keluar dengan kode ${code ?? "tidak diketahui"}` +
+      (stderr ? `: ${stderr}` : "."),
+  );
+}
+
+/** Jalankan helper Python: kirim satu request JSON, terima satu hasil JSON. */
+function invoke<T>(request: BridgeRequest): Promise<T> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(PYTHON, [BRIDGE_SCRIPT], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    });
+
+    const stdout: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
+    const stderr: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
+    let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+
+    const finish = (settle: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      settle();
+    };
+
+    const abort = (error: Error): void => {
+      child.kill("SIGKILL");
+      finish(() => reject(error));
+    };
+
+    const capture = (buffer: typeof stdout) => (chunk: Buffer) => {
+      if (settled) return;
+      buffer.bytes += chunk.length;
+      if (buffer.bytes > RESOLVE_MAX_BUFFER) {
+        abort(maxBufferError());
+        return;
+      }
+      buffer.chunks.push(chunk);
+    };
+
+    timer = setTimeout(() => abort(timeoutError()), RESOLVE_TIMEOUT_MS);
+
+    child.stdout?.on("data", capture(stdout));
+    child.stderr?.on("data", capture(stderr));
+
+    child.on("error", (error: NodeJS.ErrnoException) => {
+      finish(() => reject(pythonError(error)));
+    });
+
+    child.on("close", (code, signal) => {
+      finish(() => {
+        const trimmedStderr = Buffer.concat(stderr.chunks).toString("utf8").trim();
+        if (code !== 0) {
+          reject(bridgeFailure(code, signal, trimmedStderr));
+          return;
+        }
+        const output = Buffer.concat(stdout.chunks).toString("utf8");
+        try {
+          resolvePromise(JSON.parse(output) as T);
+        } catch {
+          const preview = output.trim().slice(0, 200) || "<kosong>";
+          reject(new Error(`Output bridge Resolve bukan JSON: ${preview}`));
+        }
+      });
+    });
+
+    // Tulis request lalu tutup stdin; helper membaca sampai EOF.
+    child.stdin?.on("error", (error: Error) => {
+      finish(() => reject(error));
+    });
+    child.stdin?.end(JSON.stringify(request));
+  });
+}
+
+export function createBridge(): ResolveBridge {
+  return {
+    listProjects: () => invoke<string[]>({ op: "list_projects" }),
+
+    importMedia: (paths) => invoke<ImportedClip[]>({ op: "import_media", paths }),
+
+    appendToTimeline: (clips) =>
+      invoke<AppendedClip[]>({ op: "append_to_timeline", clips }),
+
+    applyLut: (lutPath, nodeIndex) =>
+      invoke<LutResult>({
+        op: "apply_lut",
+        lut_path: lutPath,
+        node_index: nodeIndex,
+      }),
+
+    setRenderJob: (input) =>
+      invoke<RenderJobResult>({
+        op: "set_render_job",
+        format: input.format,
+        codec: input.codec,
+        settings: input.settings ?? {},
+      }),
+
+    startRender: (jobIds) =>
+      invoke<RenderStartResult>({ op: "start_render", job_ids: jobIds ?? [] }),
+  };
+}

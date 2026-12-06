@@ -1,0 +1,115 @@
+import { z } from "zod";
+
+/**
+ * Skema parameter 6 tool server DaVinci Resolve.
+ * Semua nama field mengikuti signature yang terverifikasi di
+ * fusionscript-stubs (fusionscript.pyi) dan README Resolve Scripting API.
+ */
+
+/** resolve_import_media — MediaPool.ImportMedia(items: List[str]) */
+export const importMediaInput = {
+  paths: z
+    .array(z.string().min(1))
+    .min(1)
+    .describe("Daftar path absolut file media yang akan diimpor ke Media Pool."),
+};
+
+/**
+ * resolve_append_to_timeline — MediaPool.AppendToTimeline(clipInfo: List[MediaPoolClipInfo])
+ * Key per item: mediaPoolItem, startFrame, endFrame, trackIndex, recordFrame,
+ * mediaType (1 = video, 2 = audio, opsional).
+ */
+export const appendToTimelineInput = {
+  clips: z
+    .array(
+      z.object({
+        media_pool_item_id: z
+          .string()
+          .min(1)
+          .describe("UniqueId MediaPoolItem hasil resolve_import_media."),
+        start_frame: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Frame awal di source clip (startFrame)."),
+        end_frame: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Frame akhir di source clip (endFrame)."),
+        track_index: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Index track tujuan, 1-based (trackIndex)."),
+        record_frame: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Frame posisi di timeline (recordFrame)."),
+        media_type: z
+          .union([z.literal(1), z.literal(2)])
+          .optional()
+          .describe("1 = video, 2 = audio. Opsional; Resolve menyimpulkan dari track."),
+      }),
+    )
+    .min(1)
+    .describe("Satu atau lebih clip yang ditempel ke timeline."),
+};
+
+/**
+ * resolve_apply_lut — clip di playhead: Timeline.GetCurrentVideoItem()
+ * -> TimelineItem.GetNodeGraph() -> Graph.SetLUT(nodeIndex, lutPath)
+ */
+export const applyLutInput = {
+  lut_path: z.string().min(1).describe("Path absolut file .cube LUT."),
+  node_index: z
+    .number()
+    .int()
+    .min(1)
+    .default(1)
+    .describe("Index node pada Node Graph, 1-based (sejak Resolve 16.2.0)."),
+};
+
+/**
+ * resolve_set_render_job — SetCurrentRenderFormatAndCodec(format, codec)
+ * + SetRenderSettings({settings}) + AddRenderJob().
+ * Tidak memulai render.
+ */
+export const setRenderJobInput = {
+  format: z
+    .string()
+    .min(1)
+    .describe('Format render, mis. "mp4", "mov", "dpx" (SetCurrentRenderFormatAndCodec).'),
+  codec: z
+    .string()
+    .min(1)
+    .describe('Codec render, mis. "H.264", "ProRes422HQ" (SetCurrentRenderFormatAndCodec).'),
+  settings: z
+    .record(z.union([z.string(), z.number(), z.boolean()]))
+    .optional()
+    .describe(
+      "Key SetRenderSettings, mis. TargetDir, CustomName, VideoQuality, FrameRate. " +
+        "Daftar key mengikuti README Resolve Scripting API.",
+    ),
+};
+
+/** resolve_start_render — Project.StartRendering([jobIds...]) */
+export const startRenderInput = {
+  job_ids: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "ID job dari resolve_set_render_job. Kosong = render semua job di queue.",
+    ),
+};
+
+export type ImportMediaInput = z.infer<z.ZodObject<typeof importMediaInput>>;
+export type AppendToTimelineInput = z.infer<z.ZodObject<typeof appendToTimelineInput>>;
+export type ApplyLutInput = z.infer<z.ZodObject<typeof applyLutInput>>;
+export type SetRenderJobInput = z.infer<z.ZodObject<typeof setRenderJobInput>>;
+export type StartRenderInput = z.infer<z.ZodObject<typeof startRenderInput>>;

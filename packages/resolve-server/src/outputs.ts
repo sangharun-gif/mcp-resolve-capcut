@@ -1,0 +1,67 @@
+import { z } from "zod";
+
+/**
+ * Skema output 6 tool server DaVinci Resolve.
+ *
+ * Bentuknya mengikuti hasil handler (handlers.ts) dan payload helper Python
+ * yang terdokumentasi di resolve-bridge.ts. `key` yang dikembalikan apa adanya
+ * dari Resolve (media pool item, timeline item) memakai `passthrough()` supaya
+ * JSON Schema tidak mengunci client pada key yang sudah dikenal saja.
+ */
+
+export const listProjectsOutput = {
+  ok: z.literal(true),
+  projects: z.array(z.string()),
+};
+
+const importedClip = z
+  .object({
+    media_pool_item_id: z.string().describe("MediaPoolItem.GetUniqueId()."),
+    name: z.string().describe("MediaPoolItem.GetName()."),
+    media_id: z.string().describe("MediaPoolItem.GetMediaId()."),
+    path: z.string().describe('MediaPoolItem.GetClipProperty("File Path").'),
+  })
+  .passthrough();
+
+export const importMediaOutput = {
+  ok: z.literal(true),
+  imported: z.array(importedClip),
+  count: z.number().int().min(0),
+};
+
+const appendedClip = z
+  .object({
+    timeline_item_id: z.string().describe("TimelineItem.GetUniqueId()."),
+    name: z.string().describe("TimelineItem.GetName()."),
+    start_frame: z.number().describe("TimelineItem.GetStart(False)."),
+    end_frame: z.number().describe("TimelineItem.GetEnd(False)."),
+    track_index: z.number().describe("TimelineItem.GetTrackTypeAndIndex()."),
+    media_type: z.enum(["video", "audio"]),
+  })
+  .passthrough();
+
+export const appendToTimelineOutput = {
+  ok: z.literal(true),
+  appended: z.array(appendedClip),
+  count: z.number().int().min(0),
+};
+
+export const applyLutOutput = {
+  ok: z.boolean(),
+  lut_path: z.string(),
+  node_index: z.number(),
+  clip_name: z.string().nullable().describe("Nama clip di playhead; null bila kosong."),
+};
+
+export const setRenderJobOutput = {
+  ok: z.literal(true),
+  job_id: z.string(),
+  format: z.string(),
+  codec: z.string(),
+  settings: z.record(z.union([z.string(), z.number(), z.boolean()])),
+};
+
+export const startRenderOutput = {
+  ok: z.boolean(),
+  job_ids: z.array(z.string()),
+};
