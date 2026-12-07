@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 10 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 11 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -13,6 +13,7 @@ import { createHandlers } from "./handlers.js";
 import {
   appendToTimelineOutput,
   applyLutOutput,
+  importTimelineOutput,
   getCurrentProjectOutput,
   getRenderStatusOutput,
   importMediaOutput,
@@ -25,6 +26,7 @@ import {
 import {
   appendToTimelineInput,
   applyLutInput,
+  importTimelineInput,
   getCurrentProjectInput,
   getRenderStatusInput,
   importMediaInput,
@@ -172,6 +174,31 @@ server.registerTool(
   async (input) => {
     try {
       return reply(await handlers.resolveApplyLut(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_import_timeline",
+  {
+    title: "Import a timeline from AAF/EDL/XML/FCPXML/OTIO",
+    description:
+      "Membuat timeline baru di project aktif dari file AAF/EDL/XML/FCPXML/OTIO. " +
+      "Membungkus MediaPool.ImportTimelineFromFile().",
+    inputSchema: importTimelineInput,
+    outputSchema: importTimelineOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveImportTimeline(input));
     } catch (error) {
       return fail(error);
     }
@@ -333,4 +360,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 10 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 11 tool terdaftar");

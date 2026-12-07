@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **18 tool** berbasis tugas:
+Dua server MCP terpisah, total **19 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 10 |
+| DaVinci Resolve | `packages/resolve-server` | 11 |
 | CapCut | `packages/capcut-server` | 8 |
 
-Bridge Resolve **nyata untuk 10 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 11 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -75,7 +75,7 @@ ikut antre, dan error tidak memblokir antrean.
 - `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
   flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
   CLI palsu yang mengembalikan output terverifikasi.
-- `scripts/resolve-commands.test.mjs` — pemetaan 9 tool Resolve ke payload JSON
+- `scripts/resolve-commands.test.mjs` — pemetaan 11 tool Resolve ke payload JSON
   helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
   diisi) dan propagasi error helper, memakai "python" palsu.
 - `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
@@ -121,13 +121,14 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (10)
+### Server Resolve (11)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
 | `resolve_list_projects` | – | `{ ok, projects: string[] }` |
 | `resolve_import_media` | `paths: string[]` | `{ ok, imported: [{media_pool_item_id, name, media_id, path}], count }` |
 | `resolve_append_to_timeline` | `clips: [{media_pool_item_id, start_frame?, end_frame?, track_index?, record_frame?, media_type?}]` | `{ ok, appended: [{timeline_item_id, name, start_frame, end_frame, track_index, media_type}], count }` |
+| `resolve_import_timeline` | `path`, `timeline_name?`, `import_source_clips?`, `source_clips_path?`, `interlace_processing?` | `{ ok, name }` |
 | `resolve_apply_lut` | `lut_path`, `node_index` (default 1) | `{ ok, lut_path, node_index, clip_name }` |
 | `resolve_set_render_job` | `format`, `codec`, `settings?` | `{ ok, job_id, format, codec, settings }` |
 | `resolve_start_render` | `job_ids?: string[]` | `{ ok, job_ids }` |
@@ -139,9 +140,16 @@ dijalankan otomatis oleh harness ini.
 `resolve_get_render_status` mengembalikan `ok: false` dan daftar `errors` bila
 satu atau lebih job gagal; job yang berhasil tetap ada di `jobs`.
 
+`resolve_import_timeline` membuat timeline baru dari file AAF/EDL/XML/FCPXML/OTIO
+(dukungan OTIO tergantung versi Resolve). `timeline_name` menjadi nama timeline;
+`import_source_clips` dan `source_clips_path` mengatur impor/relink media
+(`sourceClipsFolders` tidak diekspos karena API-nya butuh objek Folder Media
+Pool, bukan path).
+
 Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 `ProjectManager.GetProjectListInCurrentFolder()`, `MediaPool.ImportMedia(items)`,
-`MediaPool.AppendToTimeline(clipInfo)`, `Graph.SetLUT(nodeIndex, lutPath)`,
+`MediaPool.AppendToTimeline(clipInfo)`,
+`MediaPool.ImportTimelineFromFile(filePath, importOptions)`, `Graph.SetLUT(nodeIndex, lutPath)`,
 `SetCurrentRenderFormatAndCodec`, `SetRenderSettings`, `AddRenderJob`,
 `StartRendering`.
 
@@ -215,6 +223,7 @@ disertakan untuk client lama. Hasil error tetap `isError` tanpa
 | `resolve_list_projects` | ✓ | – | ✓ |
 | `resolve_import_media` | – | – | – |
 | `resolve_append_to_timeline` | – | – | – |
+| `resolve_import_timeline` | – | – | – |
 | `resolve_apply_lut` | – | ✓ | ✓ |
 | `resolve_set_render_job` | – | ✓ | – |
 | `resolve_start_render` | – | – | – |
@@ -268,7 +277,8 @@ Resolve (`resolve.*`):
 - `module_missing`, `not_running`, `project_not_open`, `timeline_missing`,
   `playhead_clip_missing`, `node_graph_missing` — keadaan Resolve/project.
 - `media_item_not_found`, `import_failed`, `append_failed`,
-  `render_format_rejected`, `render_settings_rejected`, `render_job_failed` —
+  `timeline_import_failed`, `render_format_rejected`, `render_settings_rejected`,
+  `render_job_failed` —
   isi project/render.
 - `invalid_request`, `timeout`, `output_too_large`, `killed`, `internal_error`.
 
@@ -281,7 +291,7 @@ jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
 
 ```
 packages/resolve-server/
-  src/index.ts        # registrasi 9 tool (stdio)
+  src/index.ts        # registrasi 11 tool (stdio)
   src/schemas.ts      # skema parameter (zod)
   src/outputs.ts      # skema output / structuredContent (zod)
   src/handlers.ts     # handler -> bridge
@@ -303,7 +313,7 @@ scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI pen
 ```bash
 npm install
 npm run build
-npm run smoke          # cek 9 + 8 tool teregistrasi
+npm run smoke          # cek 11 + 8 tool teregistrasi
 npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
 ```
 
@@ -384,5 +394,10 @@ npm pack -w @mcp/capcut-server --dry-run
 - `resolve_append_to_timeline` mencari `MediaPoolItem` dengan menelusuri pohon
   folder dari root (termasuk folder aktif dan subfolder), bukan hanya clip di
   root — `ImportMedia` menaruh item di folder yang sedang aktif.
+- `resolve_import_timeline` memanggil `MediaPool.ImportTimelineFromFile(filePath,
+  importOptions)` dan mengembalikan nama timeline baru. Resolve mengembalikan
+  `None` bila format file tidak didukung atau timeline tidak bisa dibuat; bridge
+  melaporkannya sebagai `resolve.timeline_import_failed` (bukan `ok: true`),
+  dan Resolve versi lama tanpa API itu sebagai `resolve.unsupported_api`.
 - `resolve_start_render` meneruskan nilai balik `Project.StartRendering()` apa
   adanya; API mengembalikan `false` bila render tidak bisa dimulai.

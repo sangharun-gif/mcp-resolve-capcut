@@ -19,6 +19,9 @@ Semua pemanggilan API di bawah diverifikasi terhadap `fusionscript.pyi`
   MediaPool.AppendToTimeline(clipInfo: List[MediaPoolClipInfo]) -> List[TimelineItem]
     clipInfo: mediaPoolItem, startFrame, endFrame, mediaType?, trackIndex,
               recordFrame
+  MediaPool.ImportTimelineFromFile(filePath, importOptions) -> Timeline
+    importOptions: timelineName?, importSourceClips?, sourceClipsPath?,
+                   sourceClipsFolders?, interlaceProcessing?
   MediaPool.GetRootFolder() -> Folder
   Folder.GetClipList() -> List[MediaPoolItem]
   Folder.GetSubFolderList() -> List[Folder]
@@ -252,6 +255,50 @@ def _append_to_timeline(request):
     return result
 
 
+def _import_timeline(request):
+    path = request.get("path")
+    if not path:
+        raise BridgeError("path tidak boleh kosong.", "resolve.invalid_request")
+
+    media_pool = _project().GetMediaPool()
+    if media_pool is None or not hasattr(media_pool, "ImportTimelineFromFile"):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung "
+            "MediaPool.ImportTimelineFromFile().",
+            "resolve.unsupported_api",
+        )
+
+    # Key importOptions memakai camelCase; key yang tidak diisi tidak dikirim
+    # supaya default Resolve (importSourceClips = True) tetap berlaku.
+    options = {}
+    if request.get("timeline_name") is not None:
+        options["timelineName"] = str(request["timeline_name"])
+    if request.get("import_source_clips") is not None:
+        options["importSourceClips"] = bool(request["import_source_clips"])
+    if request.get("source_clips_path") is not None:
+        options["sourceClipsPath"] = str(request["source_clips_path"])
+    if request.get("interlace_processing") is not None:
+        options["interlaceProcessing"] = bool(request["interlace_processing"])
+
+    try:
+        timeline = media_pool.ImportTimelineFromFile(str(path), options)
+    except Exception as exc:
+        raise BridgeError(
+            "ImportTimelineFromFile gagal untuk %r: %s" % (str(path), exc),
+            "resolve.timeline_import_failed",
+        )
+    if timeline is None:
+        raise BridgeError(
+            "Resolve tidak membuat timeline dari %r. Periksa format file "
+            "(AAF/EDL/XML/FCPXML/OTIO), path, dan relink media lewat "
+            "source_clips_path." % str(path),
+            "resolve.timeline_import_failed",
+        )
+
+    name = timeline.GetName() if hasattr(timeline, "GetName") else None
+    return {"ok": True, "name": str(name) if name is not None else ""}
+
+
 def _apply_lut(request):
     lut_path = request.get("lut_path")
     if not lut_path:
@@ -465,6 +512,7 @@ OPERATIONS = {
     "list_projects": _list_projects,
     "import_media": _import_media,
     "append_to_timeline": _append_to_timeline,
+    "import_timeline": _import_timeline,
     "apply_lut": _apply_lut,
     "set_render_job": _set_render_job,
     "start_render": _start_render,

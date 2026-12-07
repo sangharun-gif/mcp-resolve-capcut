@@ -116,6 +116,16 @@ class MediaPool:
     def GetRootFolder(self):
         return _ROOT_FOLDER
 
+    if os.environ.get("RESOLVE_TEST_NO_TIMELINE_IMPORT_API") != "1":
+        def ImportTimelineFromFile(self, path, options=None):
+            _log("MediaPool.ImportTimelineFromFile", path, options)
+            if os.environ.get("RESOLVE_TEST_TIMELINE_IMPORT_RAISE") == "1":
+                raise RuntimeError("format tidak didukung")
+            if os.environ.get("RESOLVE_TEST_TIMELINE_IMPORT_NONE") == "1":
+                return None
+            name = (options or {}).get("timelineName") or "Imported Timeline"
+            return Timeline(name)
+
     def AppendToTimeline(self, clip_infos):
         _log("MediaPool.AppendToTimeline", [
             {
@@ -378,6 +388,70 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       assert.equal(run.status, 1);
       assert.match(run.error(), /missing/);
       assert.match(run.error(), /resolve_import_media/);
+    });
+
+    await t.test("import_timeline memanggil ImportTimelineFromFile dengan importOptions", async () => {
+      const run = await runBridge({
+        op: "import_timeline",
+        path: "/timelines/cut.fcpxml",
+        timeline_name: "Cut",
+        import_source_clips: false,
+        source_clips_path: "/media",
+        interlace_processing: true,
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { ok: true, name: "Cut" });
+      const call = run.calls.find(
+        (entry) => entry.call === "MediaPool.ImportTimelineFromFile",
+      );
+      assert.deepEqual(call.args, [
+        "/timelines/cut.fcpxml",
+        {
+          timelineName: "Cut",
+          importSourceClips: false,
+          sourceClipsPath: "/media",
+          interlaceProcessing: true,
+        },
+      ]);
+    });
+
+    await t.test("import_timeline tanpa opsi mengirim objek kosong", async () => {
+      const run = await runBridge({ op: "import_timeline", path: "/timelines/cut.otio" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { ok: true, name: "Imported Timeline" });
+      const call = run.calls.find(
+        (entry) => entry.call === "MediaPool.ImportTimelineFromFile",
+      );
+      assert.deepEqual(call.args, ["/timelines/cut.otio", {}]);
+    });
+
+    await t.test("import_timeline tanpa timeline hasil memakai timeline_import_failed", async () => {
+      const run = await runBridge(
+        { op: "import_timeline", path: "/timelines/rusak.fcpxml" },
+        { RESOLVE_TEST_TIMELINE_IMPORT_NONE: "1" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.timeline_import_failed");
+      assert.match(run.error(), /AAF\/EDL\/XML\/FCPXML\/OTIO/);
+    });
+
+    await t.test("import_timeline exception memakai timeline_import_failed", async () => {
+      const run = await runBridge(
+        { op: "import_timeline", path: "/timelines/rusak.fcpxml" },
+        { RESOLVE_TEST_TIMELINE_IMPORT_RAISE: "1" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.timeline_import_failed");
+      assert.match(run.error(), /format tidak didukung/);
+    });
+
+    await t.test("import_timeline tanpa API memakai unsupported_api", async () => {
+      const run = await runBridge(
+        { op: "import_timeline", path: "/timelines/cut.fcpxml" },
+        { RESOLVE_TEST_NO_TIMELINE_IMPORT_API: "1" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.unsupported_api");
     });
 
     await t.test("apply_lut memanggil Graph.SetLUT", async () => {

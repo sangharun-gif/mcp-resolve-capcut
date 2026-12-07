@@ -18,6 +18,7 @@
  *   MediaPool.GetRootFolder() + Folder.GetClipList()/GetSubFolderList()
  *     (mencari MediaPoolItem di seluruh pohon folder)
  *   MediaPool.AppendToTimeline(clipInfo)
+ *   MediaPool.ImportTimelineFromFile(filePath, importOptions) -> Timeline
  *   Timeline.GetCurrentVideoItem() -> GetNodeGraph() -> Graph.SetLUT()
  *   Project.SetCurrentRenderFormatAndCodec / SetRenderSettings /
  *     AddRenderJob / StartRendering
@@ -64,6 +65,9 @@ export interface ResolveBridge {
 
   /** Graph.SetLUT(nodeIndex, lutPath) -> bool */
   applyLut(lutPath: string, nodeIndex: number): Promise<LutResult>;
+
+  /** MediaPool.ImportTimelineFromFile(filePath, importOptions) -> Timeline */
+  importTimeline(input: ImportTimelineInput): Promise<ImportTimelineResult>;
 
   /** SetCurrentRenderFormatAndCodec + SetRenderSettings + AddRenderJob -> str */
   setRenderJob(input: RenderJobSpec): Promise<RenderJobResult>;
@@ -125,6 +129,20 @@ export interface LutResult {
   node_index: number;
   /** TimelineItem.GetName() clip di playhead. */
   clip_name: string | null;
+}
+
+export interface ImportTimelineInput {
+  path: string;
+  timeline_name?: string;
+  import_source_clips?: boolean;
+  source_clips_path?: string;
+  interlace_processing?: boolean;
+}
+
+export interface ImportTimelineResult {
+  ok: true;
+  /** Timeline.GetName() timeline yang baru dibuat. */
+  name: string;
 }
 
 export interface RenderJobSpec {
@@ -383,6 +401,29 @@ export function createBridge(): ResolveBridge {
         op: "apply_lut",
         lut_path: lutPath,
         node_index: nodeIndex,
+      });
+    },
+
+    importTimeline: (input) => {
+      assertSafePath(input.path, "path");
+      if (input.source_clips_path !== undefined) {
+        assertSafePath(input.source_clips_path, "source_clips_path");
+      }
+      return invoke<ImportTimelineResult>({
+        op: "import_timeline",
+        path: input.path,
+        ...(input.timeline_name !== undefined
+          ? { timeline_name: input.timeline_name }
+          : {}),
+        ...(input.import_source_clips !== undefined
+          ? { import_source_clips: input.import_source_clips }
+          : {}),
+        ...(input.source_clips_path !== undefined
+          ? { source_clips_path: input.source_clips_path }
+          : {}),
+        ...(input.interlace_processing !== undefined
+          ? { interlace_processing: input.interlace_processing }
+          : {}),
       });
     },
 

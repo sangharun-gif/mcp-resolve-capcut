@@ -62,6 +62,45 @@ export const appendToTimelineInput = {
 };
 
 /**
+ * resolve_import_timeline — MediaPool.ImportTimelineFromFile(filePath, {importOptions})
+ * -> Timeline. Mendukung AAF/EDL/XML/FCPXML/DRT/ADL/OTIO (OTIO tergantung versi Resolve).
+ * `sourceClipsFolders` sengaja tidak diekspos: API-nya butuh objek Folder Media Pool,
+ * bukan path.
+ */
+export const importTimelineInput = {
+  path: z
+    .string()
+    .min(1)
+    .describe("Path absolut file timeline (AAF/EDL/XML/FCPXML/OTIO)."),
+  timeline_name: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Nama timeline yang dibuat ("timelineName").'),
+  import_source_clips: z
+    .boolean()
+    .optional()
+    .describe(
+      'Impor source clip ke Media Pool ("importSourceClips"); default Resolve true.',
+    ),
+  source_clips_path: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Folder alternatif untuk mencari media yang path aslinya tidak terjangkau ("sourceClipsPath").',
+    ),
+  interlace_processing: z
+    .boolean()
+    .optional()
+    .describe('Aktifkan interlace processing ("interlaceProcessing"); hanya untuk AAF.'),
+};
+
+export const importTimelineSchema = z.object(importTimelineInput);
+
+export type ImportTimelineInput = z.infer<typeof importTimelineSchema>;
+
+/**
  * resolve_apply_lut — clip di playhead: Timeline.GetCurrentVideoItem()
  * -> TimelineItem.GetNodeGraph() -> Graph.SetLUT(nodeIndex, lutPath)
  */

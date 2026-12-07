@@ -8,8 +8,13 @@ import type {
   SetCurrentTimelineInput,
   SetRenderJobInput,
   StartRenderInput,
+  ImportTimelineInput,
 } from "./schemas.js";
-import { getRenderStatusSchema, setCurrentTimelineSchema } from "./schemas.js";
+import {
+  getRenderStatusSchema,
+  setCurrentTimelineSchema,
+  importTimelineSchema,
+} from "./schemas.js";
 import { ResolveError } from "./errors.js";
 import type { ResolveBridge } from "./resolve-bridge.js";
 
@@ -37,6 +42,21 @@ export function createHandlers(bridge: ResolveBridge) {
     async resolveApplyLut(input: ApplyLutInput) {
       return bridge.applyLut(input.lut_path, input.node_index);
     },
+
+    async resolveImportTimeline(input: ImportTimelineInput) {
+      const parsed = importTimelineSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_import_timeline: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+          "Pesan menyebut path argumen yang tidak valid.",
+        );
+      }
+      return bridge.importTimeline(parsed.data);
+    },
+
 
     async resolveSetRenderJob(input: SetRenderJobInput) {
       const job = await bridge.setRenderJob({

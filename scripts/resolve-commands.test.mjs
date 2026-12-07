@@ -72,6 +72,7 @@ const responses = {
   list_projects: ["Project A"],
   import_media: imported,
   append_to_timeline: appended,
+  import_timeline: { ok: true, name: "Imported Timeline" },
   apply_lut: {
     ok: true,
     lut_path: "/luts/x.cube",
@@ -133,6 +134,26 @@ const scenarios = [
           media_type: 1,
         },
       ]),
+  },
+  {
+    name: "importTimeline mengirim path dan importOptions camelCase",
+    expected: responses.import_timeline,
+    request: {
+      op: "import_timeline",
+      path: "/timelines/cut.fcpxml",
+      timeline_name: "Cut",
+      import_source_clips: true,
+      source_clips_path: "/media",
+      interlace_processing: false,
+    },
+    invoke: (bridge) =>
+      bridge.importTimeline({
+        path: "/timelines/cut.fcpxml",
+        timeline_name: "Cut",
+        import_source_clips: true,
+        source_clips_path: "/media",
+        interlace_processing: false,
+      }),
   },
   {
     name: "applyLut mengirim lut_path dan node_index",
@@ -232,7 +253,7 @@ process.env.RESOLVE_TEST_RESPONSES = responsesPath;
 const { createBridge } = await import(pathToFileURL(bridgePath).href);
 const bridge = createBridge();
 
-test("bridge Resolve memetakan 10 tool ke request helper Python", async (t) => {
+test("bridge Resolve memetakan setiap tool ke request helper Python", async (t) => {
   try {
     for (const scenario of scenarios) {
       await t.test(scenario.name, async () => {

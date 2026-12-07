@@ -47,24 +47,30 @@ process.stdout.write(JSON.stringify({
 /** ID segment harus ≥ 6 karakter (batas skema input CapCut). */
 const SEG = "segment-1";
 
-/** Helper Python palsu: mengembalikan partial failure untuk job "missing". */
+/**
+ * Helper Python palsu: `import_timeline` sukses, `get_render_status`
+ * mengembalikan partial failure untuk job "missing".
+ */
 const FAKE_RESOLVE_BRIDGE = `import json, sys
 request = json.load(sys.stdin)
-job_ids = request.get("job_ids") or ["job-1"]
-if job_ids[0] == "missing":
-    print(json.dumps({
-        "ok": False,
-        "jobs": [{"job_id": "missing", "status": "Error", "error": "Job not found"}],
-        "count": 1,
-        "errors": [{"job_id": "missing", "error": "Job not found"}],
-    }))
+if request.get("op") == "import_timeline":
+    print(json.dumps({"ok": True, "name": "Imported Timeline"}))
 else:
-    print(json.dumps({
-        "ok": True,
-        "jobs": [{"job_id": "job-1", "status": "Complete", "completion_percentage": 100}],
-        "count": 1,
-        "errors": [],
-    }))
+    job_ids = request.get("job_ids") or ["job-1"]
+    if job_ids[0] == "missing":
+        print(json.dumps({
+            "ok": False,
+            "jobs": [{"job_id": "missing", "status": "Error", "error": "Job not found"}],
+            "count": 1,
+            "errors": [{"job_id": "missing", "error": "Job not found"}],
+        }))
+    else:
+        print(json.dumps({
+            "ok": True,
+            "jobs": [{"job_id": "job-1", "status": "Complete", "completion_percentage": 100}],
+            "count": 1,
+            "errors": [],
+        }))
 `;
 
 /** Tool baca: satu-satunya yang boleh `readOnlyHint: true`. */
@@ -112,6 +118,39 @@ test("resolve_get_render_status lolos outputSchema lewat tools/call", async () =
   }
 });
 
+test("resolve_import_timeline lolos outputSchema lewat tools/call", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-import-timeline-"));
+  const bridgePath = join(dir, "fake_resolve_bridge.py");
+  await writeFile(bridgePath, FAKE_RESOLVE_BRIDGE);
+  const session = openMcpSession({
+    scriptPath: resolveServerPath,
+    clientName: "mcp-import-timeline-test",
+    env: { RESOLVE_BRIDGE_SCRIPT: bridgePath },
+  });
+
+  try {
+    await session.initialize();
+
+    const { result } = await session.request(2, "tools/call", {
+      name: "resolve_import_timeline",
+      arguments: {
+        path: "/timelines/cut.fcpxml",
+        timeline_name: "Cut",
+        import_source_clips: true,
+      },
+    });
+    assert.equal(result.isError, undefined);
+    assert.deepEqual(result.structuredContent, { ok: true, name: "Imported Timeline" });
+    assert.deepEqual(JSON.parse(result.content[0].text), {
+      ok: true,
+      name: "Imported Timeline",
+    });
+  } finally {
+    session.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-tools-"));
   const cliPath = join(dir, "fake-capcut.mjs");
@@ -121,7 +160,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
     { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 8 },
-    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 10 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 11 },
   ];
 
   try {

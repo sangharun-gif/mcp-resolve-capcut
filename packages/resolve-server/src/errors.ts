@@ -33,6 +33,9 @@ export const RESOLVE_ERROR_CODES = [
   "resolve.render_settings_rejected",
   "resolve.render_job_failed",
   "resolve.render_failed",
+  // Editing timeline.
+  "resolve.timeline_import_failed",
+  "resolve.unsupported_api",
   // Argumen request.
   "resolve.invalid_request",
   // Kesalahan di luar dugaan.

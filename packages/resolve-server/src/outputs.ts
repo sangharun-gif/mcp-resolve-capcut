@@ -46,6 +46,11 @@ export const appendToTimelineOutput = {
   count: z.number().int().min(0),
 };
 
+export const importTimelineOutput = {
+  ok: z.literal(true),
+  name: z.string().describe("Timeline.GetName() timeline yang baru dibuat."),
+};
+
 export const applyLutOutput = {
   ok: z.boolean(),
   lut_path: z.string(),
