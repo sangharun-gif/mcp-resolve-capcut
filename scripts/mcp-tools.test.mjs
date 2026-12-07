@@ -122,7 +122,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
 
         const failed = (await call(3, 0)).result;
         assert.equal(failed.isError, true);
-        assert.equal(failed.structuredContent, undefined);
+        assert.equal(failed.structuredContent.code, "capcut.command_failed");
         assert.match(failed.content[0].text, /volume 0 ditolak/);
       } finally {
         session.stop();

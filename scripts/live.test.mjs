@@ -51,13 +51,17 @@ const RESOLVE_LIVE = enabled("RESOLVE_LIVE");
 /** CLI/impor bisa lambat (probe media, membuka project), jadi batasnya longgar. */
 const LIVE_TIMEOUT_MS = 120_000;
 
-/** Pesan aplikasi tidak tersedia: lewati, jangan gagalkan uji bentuk output. */
-const UNAVAILABLE = [
-  /Binary capcut-cli tidak ditemukan/,
-  /DaVinci Resolve tidak berjalan/,
-  /Modul DaVinciResolveScript tidak bisa diimpor/,
-  /Interpreter Python tidak ditemukan/,
-];
+/**
+ * Kode error yang berarti "aplikasinya tidak tersedia": subtes dilewati, bukan
+ * digagalkan. Kode ini stabil, jadi tidak perlu mencocokkan teks pesan.
+ */
+const UNAVAILABLE_CODES = new Set([
+  "capcut.binary_missing",
+  "capcut.spawn_failed",
+  "resolve.python_missing",
+  "resolve.module_missing",
+  "resolve.not_running",
+]);
 
 const capcutSkip =
   CAPCUT_DRAFT || CAPCUT_PROJECT
@@ -98,12 +102,12 @@ async function callTool(session, t, name, args, id) {
   if (error) throw new Error(`${name}: ${error.message}`);
   if (!result.isError) return result.structuredContent;
 
-  const text = result.content?.[0]?.text ?? "tanpa pesan";
-  if (UNAVAILABLE.some((pattern) => pattern.test(text))) {
-    t.skip(text);
+  const { code, message } = result.structuredContent ?? {};
+  if (UNAVAILABLE_CODES.has(code)) {
+    t.skip(`aplikasi tidak tersedia (${code}): ${message}`);
     return undefined;
   }
-  throw new Error(`${name} gagal: ${text}`);
+  throw new Error(`${name} gagal (${code ?? "tanpa kode"}): ${message ?? "tanpa pesan"}`);
 }
 
 test("bentuk output nyata CapCut cocok dengan outputSchema", { skip: capcutSkip }, async (t) => {

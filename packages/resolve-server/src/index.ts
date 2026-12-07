@@ -25,6 +25,12 @@ import {
   setRenderJobInput,
   startRenderInput,
 } from "./schemas.js";
+import {
+  ResolveError,
+  formatToolError,
+  fromSdkMessage,
+  installSdkToolErrorShim,
+} from "./errors.js";
 import { createBridge } from "./resolve-bridge.js";
 
 const bridge = createBridge();
@@ -34,6 +40,7 @@ const server = new McpServer({
   name: "resolve-mcp",
   version: "0.1.0",
 });
+installSdkToolErrorShim(server, fromSdkMessage);
 
 /**
  * Bungkus hasil handler jadi hasil MCP: `structuredContent` (divalidasi SDK
@@ -46,12 +53,20 @@ function reply(result: object) {
   };
 }
 
+/**
+ * Bentuk hasil error: `structuredContent` membawa `code` stabil yang bisa
+ * dipakai client untuk memutuskan langkah berikutnya, sedangkan teks
+ * `Error: ...` tetap ada untuk client lama. Jalur sukses tidak berubah.
+ */
 function fail(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return {
-    isError: true,
-    content: [{ type: "text" as const, text: `Error: ${message}` }],
-  };
+  const shaped =
+    error instanceof ResolveError
+      ? error
+      : new ResolveError(
+          "resolve.internal_error",
+          error instanceof Error ? error.message : String(error),
+        );
+  return formatToolError(shaped);
 }
 
 server.registerTool(

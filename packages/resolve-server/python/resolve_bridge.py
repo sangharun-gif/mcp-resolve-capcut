@@ -3,8 +3,9 @@
 Bridge JSON untuk DaVinci Resolve.
 
 Dipanggil oleh `resolve-bridge.ts` sebagai proses terpisah: satu objek JSON di
-stdin, satu objek JSON di stdout. Error ditulis sebagai `{"error": "..."}` ke
-stderr dengan exit code 1.
+stdin, satu objek JSON di stdout. Error ditulis ke stderr dengan exit code 1
+sebagai `{"error": "...", "code": "resolve.<...>"}`; kode itu sama dengan
+`RESOLVE_ERROR_CODES` di `src/errors.ts`, jadi bridge cukup meneruskannya.
 
 Semua pemanggilan API di bawah diverifikasi terhadap `fusionscript.pyi`
 (fusionscript-stubs) dan README Resolve Scripting API:
@@ -45,6 +46,10 @@ import sys
 
 class BridgeError(Exception):
     """Kesalahan yang aman ditampilkan apa adanya ke pemanggil MCP."""
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
 
 
 def _platform_defaults():
@@ -100,7 +105,8 @@ def _import_api():
         raise BridgeError(
             "Modul DaVinciResolveScript tidak bisa diimpor (%s). Isi "
             "PYTHONPATH dengan $RESOLVE_SCRIPT_API/Modules atau set "
-            "RESOLVE_SCRIPT_API (lihat README Resolve Scripting API)." % exc
+            "RESOLVE_SCRIPT_API (lihat README Resolve Scripting API)." % exc,
+            "resolve.module_missing",
         )
     return dvr_script
 
@@ -116,7 +122,8 @@ def _resolve():
             raise BridgeError(
                 'DaVinci Resolve tidak berjalan: scriptapp("Resolve") '
                 "mengembalikan None. Jalankan Resolve (boleh dengan -nogui) "
-                "lalu coba lagi."
+                "lalu coba lagi.",
+                "resolve.not_running",
             )
         _resolve_cache = resolve
     return _resolve_cache
@@ -125,7 +132,10 @@ def _resolve():
 def _project():
     project = _resolve().GetProjectManager().GetCurrentProject()
     if project is None:
-        raise BridgeError("Tidak ada project yang terbuka di DaVinci Resolve.")
+        raise BridgeError(
+            "Tidak ada project yang terbuka di DaVinci Resolve.",
+            "resolve.project_not_open",
+        )
     return project
 
 
@@ -137,13 +147,14 @@ def _list_projects(request):
 def _import_media(request):
     paths = [str(path) for path in (request.get("paths") or [])]
     if not paths:
-        raise BridgeError("paths tidak boleh kosong.")
+        raise BridgeError("paths tidak boleh kosong.", "resolve.invalid_request")
 
     items = _project().GetMediaPool().ImportMedia(paths)
     if not items:
         raise BridgeError(
             "MediaPool.ImportMedia tidak mengembalikan MediaPoolItem untuk: %s"
-            % ", ".join(paths)
+            % ", ".join(paths),
+            "resolve.import_failed",
         )
 
     return [
@@ -201,7 +212,7 @@ def _media_pool_items_by_id(media_pool):
 def _append_to_timeline(request):
     specs = request.get("clips") or []
     if not specs:
-        raise BridgeError("clips tidak boleh kosong.")
+        raise BridgeError("clips tidak boleh kosong.", "resolve.invalid_request")
 
     media_pool = _project().GetMediaPool()
     items_by_id = _media_pool_items_by_id(media_pool)
@@ -213,14 +224,16 @@ def _append_to_timeline(request):
         if item is None:
             raise BridgeError(
                 "MediaPoolItem %r tidak ada di Media Pool project aktif "
-                "(import dulu lewat resolve_import_media)." % item_id
+                "(import dulu lewat resolve_import_media)." % item_id,
+                "resolve.media_item_not_found",
             )
         clip_infos.append(_clip_info(spec, item))
 
     appended = media_pool.AppendToTimeline(clip_infos)
     if not appended:
         raise BridgeError(
-            "MediaPool.AppendToTimeline tidak mengembalikan TimelineItem."
+            "MediaPool.AppendToTimeline tidak mengembalikan TimelineItem.",
+            "resolve.append_failed",
         )
 
     result = []
@@ -242,20 +255,27 @@ def _append_to_timeline(request):
 def _apply_lut(request):
     lut_path = request.get("lut_path")
     if not lut_path:
-        raise BridgeError("lut_path tidak boleh kosong.")
+        raise BridgeError("lut_path tidak boleh kosong.", "resolve.invalid_request")
     node_index = int(request.get("node_index") or 1)
 
     timeline = _project().GetCurrentTimeline()
     if timeline is None:
-        raise BridgeError("Tidak ada timeline aktif di project.")
+        raise BridgeError(
+            "Tidak ada timeline aktif di project.",
+            "resolve.timeline_missing",
+        )
     item = timeline.GetCurrentVideoItem()
     if item is None:
         raise BridgeError(
-            "Tidak ada clip video di playhead; pindahkan playhead ke clip video."
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video.",
+            "resolve.playhead_clip_missing",
         )
     graph = item.GetNodeGraph()
     if graph is None:
-        raise BridgeError("Clip di playhead tidak punya Node Graph.")
+        raise BridgeError(
+            "Clip di playhead tidak punya Node Graph.",
+            "resolve.node_graph_missing",
+        )
 
     return {
         "ok": bool(graph.SetLUT(node_index, str(lut_path))),
@@ -270,22 +290,27 @@ def _set_render_job(request):
     codec = request.get("codec")
     settings = request.get("settings") or {}
     if not render_format or not codec:
-        raise BridgeError("format dan codec wajib diisi.")
+        raise BridgeError("format dan codec wajib diisi.", "resolve.invalid_request")
 
     project = _project()
     if not project.SetCurrentRenderFormatAndCodec(str(render_format), str(codec)):
         raise BridgeError(
             "SetCurrentRenderFormatAndCodec menolak format %r + codec %r."
-            % (render_format, codec)
+            % (render_format, codec),
+            "resolve.render_format_rejected",
         )
     if settings and not project.SetRenderSettings(settings):
         raise BridgeError(
-            "SetRenderSettings menolak settings: %s" % json.dumps(settings)
+            "SetRenderSettings menolak settings: %s" % json.dumps(settings),
+            "resolve.render_settings_rejected",
         )
 
     job_id = project.AddRenderJob()
     if not job_id:
-        raise BridgeError("AddRenderJob tidak mengembalikan job id.")
+        raise BridgeError(
+            "AddRenderJob tidak mengembalikan job id.",
+            "resolve.render_job_failed",
+        )
 
     return {
         "job_id": str(job_id),
@@ -315,8 +340,8 @@ OPERATIONS = {
 }
 
 
-def _fail(message):
-    sys.stderr.write(json.dumps({"error": message}))
+def _fail(message, code):
+    sys.stderr.write(json.dumps({"error": message, "code": code}))
     sys.stderr.flush()
     sys.exit(1)
 
@@ -325,18 +350,21 @@ def main():
     try:
         request = json.loads(sys.stdin.read() or "{}")
     except ValueError as exc:
-        _fail("Request bridge bukan JSON: %s" % exc)
+        _fail("Request bridge bukan JSON: %s" % exc, "resolve.invalid_request")
     if not isinstance(request, dict):
-        _fail("Request bridge harus berupa objek JSON.")
+        _fail("Request bridge harus berupa objek JSON.", "resolve.invalid_request")
 
     handler = OPERATIONS.get(request.get("op"))
     if handler is None:
-        _fail("Operasi bridge tidak dikenal: %r" % (request.get("op"),))
+        _fail(
+            "Operasi bridge tidak dikenal: %r" % (request.get("op"),),
+            "resolve.invalid_request",
+        )
 
     try:
         result = handler(request)
     except BridgeError as exc:
-        _fail(str(exc))
+        _fail(str(exc), exc.code)
         return
 
     sys.stdout.write(json.dumps(result))

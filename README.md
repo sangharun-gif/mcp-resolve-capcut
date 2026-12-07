@@ -83,6 +83,9 @@ ikut antre, dan error tidak memblokir antrean.
   (`Graph.SetLUT`, `AppendToTimeline` dengan key camelCase, `SetRenderSettings`,
   `StartRendering`), bentuk output, serta error saat Resolve atau clip di
   playhead tidak ada. Dilewati bila `python3` tidak tersedia.
+- `scripts/error-codes.test.mjs` — setiap kode error dipicu dengan CLI/helper
+  palsu (binary hilang, CLI gagal/timeout/output rusak, Resolve tidak berjalan,
+  argumen salah) dan hasilnya membawa `{ code, message, hint? }`.
 - `scripts/live.test.mjs` — uji opt-in (lewat env) bentuk output **nyata**
   `capcut-cli` dan helper Resolve terhadap `outputSchema`; dilewati dengan pesan
   jelas bila aplikasinya tidak tersedia, dan tidak berjalan sama sekali tanpa env.
@@ -219,6 +222,50 @@ settings, atau project dengan nama sama pada `init`), bukan menghapus data.
 Field output yang bentuk aslinya belum teramati persis (`registration`,
 `dimension_source`, isi `media_probe`) sengaja bertipe `unknown` di schema,
 supaya bentuk yang tidak terduga tidak menggagalkan tool call.
+
+## Kode error
+
+Tool call yang gagal mengembalikan `isError: true` dengan teks `Error: <pesan>`
+(untuk client lama) **dan** `structuredContent` berisi `{ code, message, hint? }`.
+`code` stabil, jadi client bisa memutuskan langkah berikutnya tanpa mem-parse
+teks; `hint` hanya ada bila ada saran perbaikan singkat. Jalur sukses tidak
+berubah.
+
+Umum (kedua server):
+
+- `tool.invalid_arguments` — argumen ditolak schema tool; pesan menyebut path
+  argumen yang salah.
+- `tool.not_found` — nama tool tidak dikenal.
+- `tool.output_mismatch` — output aplikasi tidak sesuai `outputSchema` tool
+  (bug server, bukan input pengguna).
+
+CapCut (`capcut.*`):
+
+- `binary_missing`, `spawn_failed` — `capcut-cli` tidak bisa dijalankan; set
+  env `CAPCUT_CLI`.
+- `timeout`, `output_too_large`, `killed` — CLI dihentikan server (batas waktu,
+  output > 8 MB, atau sinyal).
+- `command_failed` — CLI keluar non-nol; `message` adalah pesan CLI.
+- `invalid_output` — stdout CLI bukan JSON.
+- `invalid_arguments` — argumen ditolak sebelum CLI dijalankan (mis. `width`
+  tanpa `height`).
+- `internal_error` — kesalahan tak terduga.
+
+Resolve (`resolve.*`):
+
+- `python_missing`, `bridge_failed`, `output_invalid` — helper Python tidak bisa
+  dipakai atau hasilnya rusak.
+- `module_missing`, `not_running`, `project_not_open`, `timeline_missing`,
+  `playhead_clip_missing`, `node_graph_missing` — keadaan Resolve/project.
+- `media_item_not_found`, `import_failed`, `append_failed`,
+  `render_format_rejected`, `render_settings_rejected`, `render_job_failed` —
+  isi project/render.
+- `invalid_request`, `timeout`, `output_too_large`, `killed`, `internal_error`.
+
+Helper Python mengirim kode yang sama di stderr (`{"error": ..., "code":
+"resolve.<...>"}`) dan bridge meneruskannya apa adanya; kode yang tidak dikenal
+jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
+`packages/*/src/errors.ts`.
 
 ## Struktur
 

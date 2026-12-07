@@ -30,6 +30,8 @@ import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { ResolveError, isResolveErrorCode, type ResolveErrorCode } from "./errors.js";
+
 /** Interpreter Python; override lewat env RESOLVE_PYTHON. */
 const PYTHON = process.env.RESOLVE_PYTHON ?? "python3";
 
@@ -133,12 +135,23 @@ export interface RenderStartResult {
 
 type BridgeRequest = Record<string, unknown>;
 
-/** Error helper dari stderr `{"error": "..."}`; undefined bila bukan JSON itu. */
-function parseBridgeError(stderr: string): string | undefined {
+/**
+ * Error helper dari stderr `{"error": "...", "code": "..."}`.
+ *
+ * `code` hanya diterima bila termasuk kode yang dikenal, supaya helper versi
+ * lain tidak bisa menyuntikkan kode sembarangan. Tanpa keduanya, `undefined`
+ * (mis. traceback Python) dan pemanggil memakai teks mentahnya.
+ */
+function parseBridgeError(
+  stderr: string,
+): { message: string; code?: ResolveErrorCode } | undefined {
   try {
-    const parsed = JSON.parse(stderr) as { error?: unknown };
+    const parsed = JSON.parse(stderr) as { error?: unknown; code?: unknown };
     if (typeof parsed.error === "string" && parsed.error.trim()) {
-      return parsed.error;
+      return {
+        message: parsed.error,
+        ...(isResolveErrorCode(parsed.code) ? { code: parsed.code } : {}),
+      };
     }
   } catch {
     // Bukan JSON (mis. traceback Python): pemanggil memakai teks mentahnya.
@@ -146,45 +159,57 @@ function parseBridgeError(stderr: string): string | undefined {
   return undefined;
 }
 
-function timeoutError(): Error {
-  return new Error(
+function timeoutError(): ResolveError {
+  return new ResolveError(
+    "resolve.timeout",
     `Bridge Resolve tidak selesai dalam ${RESOLVE_TIMEOUT_MS / 1000} detik dan ` +
       `dihentikan (script: ${BRIDGE_SCRIPT}). Naikkan batas waktu lewat env ` +
       `RESOLVE_TIMEOUT_MS.`,
+    "Naikkan env RESOLVE_TIMEOUT_MS bila impor media memang lama.",
   );
 }
 
-function maxBufferError(): Error {
-  return new Error(
+function maxBufferError(): ResolveError {
+  return new ResolveError(
+    "resolve.output_too_large",
     `Output bridge Resolve melebihi ${RESOLVE_MAX_BUFFER / (1024 * 1024)} MB dan ` +
       `diproses berhenti (script: ${BRIDGE_SCRIPT}).`,
   );
 }
 
-function pythonError(error: NodeJS.ErrnoException): Error {
+function pythonError(error: NodeJS.ErrnoException): ResolveError {
   if (error.code === "ENOENT") {
-    return new Error(
+    return new ResolveError(
+      "resolve.python_missing",
       `Interpreter Python tidak ditemukan ("${PYTHON}"). Set env RESOLVE_PYTHON ` +
         `ke python3 yang bisa memuat DaVinciResolveScript.`,
+      "Set env RESOLVE_PYTHON ke python3 yang bisa memuat DaVinciResolveScript.",
     );
   }
-  return new Error(error.message || "Bridge Resolve gagal dijalankan");
+  return new ResolveError(
+    "resolve.bridge_failed",
+    error.message || "Bridge Resolve gagal dijalankan",
+  );
 }
 
 function bridgeFailure(
   code: number | null,
   signal: NodeJS.Signals | null,
   stderr: string,
-): Error {
-  const cliError = parseBridgeError(stderr);
-  if (cliError) return new Error(cliError);
+): ResolveError {
+  const helperError = parseBridgeError(stderr);
+  if (helperError) {
+    return new ResolveError(helperError.code ?? "resolve.bridge_failed", helperError.message);
+  }
   if (signal) {
-    return new Error(
+    return new ResolveError(
+      "resolve.killed",
       `Bridge Resolve dihentikan oleh sinyal ${signal} sebelum selesai` +
         (stderr ? `: ${stderr}` : "."),
     );
   }
-  return new Error(
+  return new ResolveError(
+    "resolve.bridge_failed",
     `Bridge Resolve keluar dengan kode ${code ?? "tidak diketahui"}` +
       (stderr ? `: ${stderr}` : "."),
   );
@@ -246,7 +271,12 @@ function invoke<T>(request: BridgeRequest): Promise<T> {
           resolvePromise(JSON.parse(output) as T);
         } catch {
           const preview = output.trim().slice(0, 200) || "<kosong>";
-          reject(new Error(`Output bridge Resolve bukan JSON: ${preview}`));
+          reject(
+            new ResolveError(
+              "resolve.output_invalid",
+              `Output bridge Resolve bukan JSON: ${preview}`,
+            ),
+          );
         }
       });
     });

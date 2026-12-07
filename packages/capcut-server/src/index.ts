@@ -29,6 +29,12 @@ import {
   setVolumeInput,
 } from "./schemas.js";
 import { createBridge, killActiveCommands } from "./capcut-bridge.js";
+import {
+  CapCutError,
+  formatToolError,
+  fromSdkMessage,
+  installSdkToolErrorShim,
+} from "./errors.js";
 
 /**
  * Pembersihan saat server berhenti.
@@ -72,6 +78,7 @@ const server = new McpServer({
   name: "capcut-mcp",
   version: "0.1.0",
 });
+installSdkToolErrorShim(server, fromSdkMessage);
 
 /**
  * Bungkus hasil handler: `structuredContent` (divalidasi SDK terhadap
@@ -84,12 +91,20 @@ function reply(result: object) {
   };
 }
 
+/**
+ * Bentuk hasil error: `structuredContent` membawa `code` stabil yang bisa
+ * dipakai client untuk memutuskan langkah berikutnya, sedangkan teks
+ * `Error: ...` tetap ada untuk client lama. Jalur sukses tidak berubah.
+ */
 function fail(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return {
-    isError: true,
-    content: [{ type: "text" as const, text: `Error: ${message}` }],
-  };
+  const shaped =
+    error instanceof CapCutError
+      ? error
+      : new CapCutError(
+          "capcut.internal_error",
+          error instanceof Error ? error.message : String(error),
+        );
+  return formatToolError(shaped);
 }
 
 server.registerTool(

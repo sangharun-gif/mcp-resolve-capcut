@@ -42,6 +42,8 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 
+import { CapCutError } from "./errors.js";
+
 /** Binary capcut-cli; override lewat env CAPCUT_CLI. */
 const CAPCUT_CLI = process.env.CAPCUT_CLI ?? "capcut";
 
@@ -355,17 +357,20 @@ function serializeOnDraft<T>(key: string, task: () => Promise<T>): Promise<T> {
   return current;
 }
 
-function timeoutError(args: string[]): Error {
-  return new Error(
+function timeoutError(args: string[]): CapCutError {
+  return new CapCutError(
+    "capcut.timeout",
     `capcut-cli tidak selesai dalam ${CAPCUT_TIMEOUT_MS / 1000} detik dan ` +
       `dihentikan beserta proses turunannya (command: ${commandLabel(args)}). ` +
       `Pastikan draft tidak sedang dikunci (mis. dibuka di CapCut) atau naikkan ` +
       `batas waktu lewat env CAPCUT_TIMEOUT_MS.`,
+    "Tutup draft di CapCut bila sedang dibuka, atau naikkan env CAPCUT_TIMEOUT_MS.",
   );
 }
 
-function maxBufferError(args: string[]): Error {
-  return new Error(
+function maxBufferError(args: string[]): CapCutError {
+  return new CapCutError(
+    "capcut.output_too_large",
     `Output capcut-cli melebihi ${CAPCUT_MAX_BUFFER / (1024 * 1024)} MB dan ` +
       `dihentikan beserta proses turunannya (command: ${commandLabel(args)}).`,
   );
@@ -442,14 +447,21 @@ function execCli(args: string[]): Promise<string> {
       clearTimeout(timer);
       if (error.code === "ENOENT") {
         reject(
-          new Error(
+          new CapCutError(
+            "capcut.binary_missing",
             `Binary capcut-cli tidak ditemukan ("${CAPCUT_CLI}"). ` +
               `Set env CAPCUT_CLI ke binary capcut-cli.`,
+            "Set env CAPCUT_CLI ke path binary capcut-cli.",
           ),
         );
         return;
       }
-      reject(new Error(error.message || "capcut-cli gagal dijalankan"));
+      reject(
+        new CapCutError(
+          "capcut.spawn_failed",
+          error.message || "capcut-cli gagal dijalankan",
+        ),
+      );
     });
 
     child.on("close", (code, signal) => {
@@ -471,7 +483,8 @@ function execCli(args: string[]): Promise<string> {
       const stderr = Buffer.concat(stderrBuffer.chunks).toString("utf8").trim();
       if (signal) {
         reject(
-          new Error(
+          new CapCutError(
+            "capcut.killed",
             `capcut-cli dihentikan oleh sinyal ${signal} sebelum selesai ` +
               `(command: ${commandLabel(args)})` +
               (stderr ? `: ${parseCliError(stderr) ?? stderr}` : "."),
@@ -481,12 +494,13 @@ function execCli(args: string[]): Promise<string> {
       }
       if (code !== 0) {
         reject(
-          stderr
-            ? new Error(parseCliError(stderr) ?? stderr)
-            : new Error(
-                `capcut-cli keluar dengan kode ${code ?? "tidak diketahui"} ` +
+          new CapCutError(
+            "capcut.command_failed",
+            stderr
+              ? (parseCliError(stderr) ?? stderr)
+              : `capcut-cli keluar dengan kode ${code ?? "tidak diketahui"} ` +
                   `(command: ${commandLabel(args)}).`,
-              ),
+          ),
         );
         return;
       }
@@ -509,7 +523,8 @@ export async function run<T>(args: string[]): Promise<T> {
     return JSON.parse(stdout) as T;
   } catch {
     const preview = stdout.trim().slice(0, 200) || "<kosong>";
-    throw new Error(
+    throw new CapCutError(
+      "capcut.invalid_output",
       `Output capcut-cli bukan JSON (command: ${commandLabel(args)}): ${preview}`,
     );
   }
@@ -535,8 +550,10 @@ export function createBridge(): CapCutBridge {
       const args = ["init", input.name];
       if (input.width !== undefined || input.height !== undefined) {
         if (input.width === undefined || input.height === undefined) {
-          throw new Error(
+          throw new CapCutError(
+            "capcut.invalid_arguments",
             "initDraft: width dan height harus diberikan bersama (atau pakai ratio).",
+            "Kirim width dan height sekaligus, atau pakai ratio saja.",
           );
         }
         args.push("--width", String(input.width), "--height", String(input.height));
