@@ -1,9 +1,64 @@
 import http from "node:http";
 import { access, readFile } from "node:fs/promises";
+import { readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execSync } from "node:child_process";
 
 const root = dirname(fileURLToPath(import.meta.url));
+const projectRoot = dirname(root);
+
+function collectFiles(directory) {
+  try {
+    return readdirSync(directory, { recursive: true })
+      .map((entry) => join(directory, entry))
+      .filter((file) => {
+        try {
+          return statSync(file).isFile();
+        } catch {
+          return false;
+        }
+      });
+  } catch {
+    return [];
+  }
+}
+
+function latestMtime(files) {
+  if (files.length === 0) return 0;
+  return Math.max(...files.map((file) => statSync(file).mtimeMs));
+}
+
+const packages = ["resolve-server", "capcut-server"];
+let needsBuild = false;
+for (const packageName of packages) {
+  const srcDir = join(projectRoot, "packages", packageName, "src");
+  const distDir = join(projectRoot, "packages", packageName, "dist");
+  const tsconfig = join(projectRoot, "packages", packageName, "tsconfig.json");
+  let tsconfigFiles = [];
+  try {
+    statSync(tsconfig);
+    tsconfigFiles = [tsconfig];
+  } catch {
+    tsconfigFiles = [];
+  }
+  const srcFiles = collectFiles(srcDir).concat(tsconfigFiles);
+  const distFiles = collectFiles(distDir);
+  if (distFiles.length === 0 || latestMtime(srcFiles) > latestMtime(distFiles)) {
+    needsBuild = true;
+    break;
+  }
+}
+
+if (needsBuild) {
+  console.error("[web-ui] Build output belum ada atau sudah usang. Menjalankan npm run build...");
+  try {
+    execSync("npm run build", { cwd: projectRoot, stdio: "inherit" });
+  } catch (error) {
+    console.error("[web-ui] Build gagal. Perbaiki error di atas, lalu jalankan npm run build manual.");
+    process.exit(error.status || 1);
+  }
+}
 
 const requiredBuildFiles = [
   "../packages/resolve-server/dist/resolve-bridge.js",
@@ -16,9 +71,8 @@ for (const relativePath of requiredBuildFiles) {
   try {
     await access(new URL(relativePath, import.meta.url));
   } catch {
-    console.error("[web-ui] Build output belum ada.");
+    console.error("[web-ui] Build output masih belum ada setelah build.");
     console.error("[web-ui] Jalankan dari root proyek: npm run build");
-    console.error(`[web-ui] File yang dicari: ${relativePath}`);
     process.exit(1);
   }
 }

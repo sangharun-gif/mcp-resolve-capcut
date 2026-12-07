@@ -19,6 +19,8 @@ http://127.0.0.1:3000
 
 ## Catatan
 
+- Server memeriksa `dist`; jika belum ada atau lebih lama dari `src`,
+  `npm run build` dijalankan otomatis.
 - Server hanya bind ke `127.0.0.1` (lokal, tidak publik).
 - Untuk CapCut, pastikan `CAPCUT_CLI` tersedia atau set env saat menjalankan.
 - Untuk Resolve, DaVinci Resolve harus berjalan.
