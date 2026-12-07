@@ -96,7 +96,15 @@ const capcutHandlers = createCapCutHandlers(createCapCutBridge());
 
 const csrfToken = crypto.randomBytes(32).toString("hex");
 const inFlight = new Set();
-const COMMAND_TIMEOUT_MS = 30000;
+const COMMAND_TIMEOUT_MS = Number(process.env.WEB_UI_COMMAND_TIMEOUT_MS || 30000);
+const TEST_COMMAND_DELAY_MS = Number(process.env.WEB_UI_TEST_COMMAND_DELAY_MS || 0);
+
+async function invokeHandler(handler, args) {
+  if (TEST_COMMAND_DELAY_MS > 0) {
+    await new Promise((resolve) => setTimeout(resolve, TEST_COMMAND_DELAY_MS));
+  }
+  return handler(args);
+}
 
 function withTimeout(promise, ms) {
   let timer;
@@ -108,6 +116,26 @@ function withTimeout(promise, ms) {
     }, ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function requireCsrf(req, res) {
+  const suppliedToken = req.headers["x-csrf-token"];
+  if (!csrfTokensEqual(suppliedToken, csrfToken)) {
+    sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
+    return false;
+  }
+  return true;
+}
+
+function statusForError(error) {
+  if (error?.code === "request_timeout") return 504;
+  if (
+    typeof error?.code === "string" &&
+    (error.code.endsWith("invalid_arguments") || error.code.endsWith("invalid_request"))
+  ) {
+    return 400;
+  }
+  return 500;
 }
 
 function csrfTokensEqual(left, right) {
@@ -123,8 +151,13 @@ if (requestedHost && requestedHost !== host && requestedHost !== "localhost") {
   console.error(`[web-ui] HOST harus loopback. Mengabaikan nilai: ${requestedHost}`);
 }
 
+let cachedCapcutCli;
 function resolveCapcutCli() {
-  if (process.env.CAPCUT_CLI) return process.env.CAPCUT_CLI;
+  if (cachedCapcutCli !== undefined) return cachedCapcutCli;
+  if (process.env.CAPCUT_CLI) {
+    cachedCapcutCli = process.env.CAPCUT_CLI;
+    return cachedCapcutCli;
+  }
   const delimiter = process.platform === "win32" ? ";" : ":";
   for (const directory of (process.env.PATH || "").split(delimiter)) {
     const candidate = join(directory, process.platform === "win32" ? "capcut.exe" : "capcut");
@@ -134,7 +167,8 @@ function resolveCapcutCli() {
       // Tidak ada di direktori ini.
     }
   }
-  return null;
+  cachedCapcutCli = null;
+  return cachedCapcutCli;
 }
 
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
@@ -287,18 +321,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.url === "/api/resolve-status" && req.method === "GET") {
-      const suppliedToken = req.headers["x-csrf-token"];
-      if (!csrfTokensEqual(suppliedToken, csrfToken)) {
-        sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
-        return;
-      }
+      if (!requireCsrf(req, res)) return;
       if (inFlight.has("resolve")) {
         sendJson(res, 409, { ok: false, busy: true });
         return;
       }
       inFlight.add("resolve");
       try {
-        await withTimeout(resolveHandlers.resolveListProjects({}), COMMAND_TIMEOUT_MS);
+        await withTimeout(invokeHandler(resolveHandlers.resolveListProjects, {}), COMMAND_TIMEOUT_MS);
         sendJson(res, 200, { ok: true });
       } catch {
         sendJson(res, 200, { ok: false });
@@ -309,11 +339,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.url === "/api/run" && req.method === "POST") {
-      const suppliedToken = req.headers["x-csrf-token"];
-      if (!csrfTokensEqual(suppliedToken, csrfToken)) {
-        sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
-        return;
-      }
+      if (!requireCsrf(req, res)) return;
       let body;
       try {
         body = await readBody(req);
@@ -341,16 +367,10 @@ const server = http.createServer(async (req, res) => {
       const handlers = target === "resolve" ? resolveHandlers : capcutHandlers;
       inFlight.add(target);
       try {
-        const result = await withTimeout(handlers[command](args), COMMAND_TIMEOUT_MS);
+        const result = await withTimeout(invokeHandler(handlers[command], args), COMMAND_TIMEOUT_MS);
         sendJson(res, 200, { ok: true, result });
       } catch (error) {
-        const status =
-          error?.code === "request_timeout"
-            ? 504
-            : typeof error?.code === "string" &&
-              (error.code.endsWith("invalid_arguments") || error.code.endsWith("invalid_request"))
-              ? 400
-              : 500;
+        const status = statusForError(error);
         sendJson(res, status, {
           ok: false,
           error: error?.message || String(error),
