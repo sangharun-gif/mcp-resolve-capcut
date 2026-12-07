@@ -96,6 +96,14 @@ const capcutHandlers = createCapCutHandlers(createCapCutBridge());
 
 const csrfToken = crypto.randomBytes(32).toString("hex");
 
+function csrfTokensEqual(left, right) {
+  if (typeof left !== "string" || typeof right !== "string") return false;
+  const leftBuffer = Buffer.from(left);
+  const rightBuffer = Buffer.from(right);
+  if (leftBuffer.length !== rightBuffer.length) return false;
+  return crypto.timingSafeEqual(leftBuffer, rightBuffer);
+}
+
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 const host = process.env.HOST || "127.0.0.1";
 
@@ -247,7 +255,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.url === "/api/run" && req.method === "POST") {
       const suppliedToken = req.headers["x-csrf-token"];
-      if (suppliedToken !== csrfToken) {
+      if (!csrfTokensEqual(suppliedToken, csrfToken)) {
         sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
         return;
       }
