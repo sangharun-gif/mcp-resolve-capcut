@@ -8,6 +8,8 @@ import type {
   SetRenderJobInput,
   StartRenderInput,
 } from "./schemas.js";
+import { setCurrentTimelineSchema } from "./schemas.js";
+import { ResolveError } from "./errors.js";
 import type { ResolveBridge } from "./resolve-bridge.js";
 
 /**
@@ -57,7 +59,17 @@ export function createHandlers(bridge: ResolveBridge) {
     },
 
     async resolveSetCurrentTimeline(input: SetCurrentTimelineInput) {
-      return bridge.setCurrentTimeline(input);
+      const parsed = setCurrentTimelineSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_set_current_timeline: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+          "Pesan menyebut path argumen yang tidak valid.",
+        );
+      }
+      return bridge.setCurrentTimeline(parsed.data);
     },
   };
 }

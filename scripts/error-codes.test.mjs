@@ -254,6 +254,15 @@ test("error tool membawa kode stabil", { skip: skipOnWindows }, async (t) => {
       assert.match(result.structuredContent.message, /paths/);
     });
 
+    await t.test("tool.invalid_arguments dari validasi index/name (Resolve)", async () => {
+      const result = await resolve(
+        { RESOLVE_PYTHON: process.execPath, RESOLVE_BRIDGE_SCRIPT: bridgeCrashed },
+        (session) => callTool(session, 2, "resolve_set_current_timeline", {}),
+      );
+      expectError(result, "tool.invalid_arguments", { hint: true });
+      assert.match(result.structuredContent.message, /index atau name/);
+    });
+
     await t.test("tool.not_found (Resolve)", async () => {
       const result = await resolve(
         { RESOLVE_PYTHON: process.execPath, RESOLVE_BRIDGE_SCRIPT: bridgeCrashed },

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 6 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 9 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.

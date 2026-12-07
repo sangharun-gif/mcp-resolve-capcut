@@ -85,6 +85,9 @@ const responses = {
     settings: { TargetDir: "/out" },
   },
   start_render: { ok: true, job_ids: ["job-1"] },
+  get_current_project: { name: "Project A" },
+  list_timelines: { timelines: [{ index: 1, name: "Main Timeline" }], count: 1 },
+  set_current_timeline: { ok: true, name: "Main Timeline" },
   broken: { error: "Tidak ada timeline aktif di project." },
   garbage: { raw: "bukan json" },
 };
@@ -172,6 +175,36 @@ const scenarios = [
     request: { op: "start_render", job_ids: [] },
     invoke: (bridge) => bridge.startRender(),
   },
+  {
+    name: "getCurrentProject mengirim op get_current_project",
+    expected: responses.get_current_project,
+    request: { op: "get_current_project" },
+    invoke: (bridge) => bridge.getCurrentProject(),
+  },
+  {
+    name: "listTimelines mengirim op list_timelines",
+    expected: responses.list_timelines,
+    request: { op: "list_timelines" },
+    invoke: (bridge) => bridge.listTimelines(),
+  },
+  {
+    name: "setCurrentTimeline dengan index mengirim index",
+    expected: responses.set_current_timeline,
+    request: { op: "set_current_timeline", index: 2 },
+    invoke: (bridge) => bridge.setCurrentTimeline({ index: 2 }),
+  },
+  {
+    name: "setCurrentTimeline dengan name mengirim name",
+    expected: responses.set_current_timeline,
+    request: { op: "set_current_timeline", name: "Main Timeline" },
+    invoke: (bridge) => bridge.setCurrentTimeline({ name: "Main Timeline" }),
+  },
+  {
+    name: "setCurrentTimeline tanpa argumen mengirim op saja",
+    expected: responses.set_current_timeline,
+    request: { op: "set_current_timeline" },
+    invoke: (bridge) => bridge.setCurrentTimeline({}),
+  },
 ];
 
 const dir = await mkdtemp(join(tmpdir(), "resolve-commands-"));
@@ -192,7 +225,7 @@ process.env.RESOLVE_TEST_RESPONSES = responsesPath;
 const { createBridge } = await import(pathToFileURL(bridgePath).href);
 const bridge = createBridge();
 
-test("bridge Resolve memetakan 6 tool ke request helper Python", async (t) => {
+test("bridge Resolve memetakan 9 tool ke request helper Python", async (t) => {
   try {
     for (const scenario of scenarios) {
       await t.test(scenario.name, async () => {

@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **14 tool** berbasis tugas:
+Dua server MCP terpisah, total **17 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 6 |
+| DaVinci Resolve | `packages/resolve-server` | 9 |
 | CapCut | `packages/capcut-server` | 8 |
 
-Bridge Resolve **nyata untuk 6 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 9 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -75,7 +75,7 @@ ikut antre, dan error tidak memblokir antrean.
 - `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
   flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
   CLI palsu yang mengembalikan output terverifikasi.
-- `scripts/resolve-commands.test.mjs` — pemetaan 6 tool Resolve ke payload JSON
+- `scripts/resolve-commands.test.mjs` — pemetaan 9 tool Resolve ke payload JSON
   helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
   diisi) dan propagasi error helper, memakai "python" palsu.
 - `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
@@ -121,7 +121,7 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (6)
+### Server Resolve (9)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -133,7 +133,7 @@ dijalankan otomatis oleh harness ini.
 | `resolve_start_render` | `job_ids?: string[]` | `{ ok, job_ids }` |
 | `resolve_get_current_project` | – | `{ name }` |
 | `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
-| `resolve_set_current_timeline` | `index?`, `name?` | `{ ok, name }` |
+| `resolve_set_current_timeline` | `index?`, `name?` (minimal salah satu wajib) | `{ ok, name }` |
 
 Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 `ProjectManager.GetProjectListInCurrentFolder()`, `MediaPool.ImportMedia(items)`,
@@ -214,6 +214,9 @@ disertakan untuk client lama. Hasil error tetap `isError` tanpa
 | `resolve_apply_lut` | – | ✓ | ✓ |
 | `resolve_set_render_job` | – | ✓ | – |
 | `resolve_start_render` | – | – | – |
+| `resolve_get_current_project` | ✓ | – | ✓ |
+| `resolve_list_timelines` | ✓ | – | ✓ |
+| `resolve_set_current_timeline` | – | – | ✓ |
 | `capcut_get_draft_info` | ✓ | – | ✓ |
 | `capcut_init_draft` | – | ✓ | – |
 | `capcut_add_video` / `add_audio` / `add_text` / `add_transition` | – | – | – |
@@ -274,7 +277,7 @@ jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
 
 ```
 packages/resolve-server/
-  src/index.ts        # registrasi 6 tool (stdio)
+  src/index.ts        # registrasi 9 tool (stdio)
   src/schemas.ts      # skema parameter (zod)
   src/outputs.ts      # skema output / structuredContent (zod)
   src/handlers.ts     # handler -> bridge
@@ -296,7 +299,7 @@ scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI pen
 ```bash
 npm install
 npm run build
-npm run smoke          # cek 6 + 8 tool teregistrasi
+npm run smoke          # cek 9 + 8 tool teregistrasi
 npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
 ```
 

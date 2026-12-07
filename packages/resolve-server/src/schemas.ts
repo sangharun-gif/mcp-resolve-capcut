@@ -135,6 +135,13 @@ export const setCurrentTimelineInput = {
     .describe("Nama timeline (dicocokkan persis)."),
 };
 
+/** Skema lengkap dengan validasi "minimal salah satu" (dipakai di handler). */
+export const setCurrentTimelineSchema = z
+  .object(setCurrentTimelineInput)
+  .refine((value) => value.index !== undefined || value.name !== undefined, {
+    message: "index atau name wajib diisi.",
+  });
+
 export type GetCurrentProjectInput = Record<string, never>;
 export type ListTimelinesInput = Record<string, never>;
-export type SetCurrentTimelineInput = z.infer<z.ZodObject<typeof setCurrentTimelineInput>>;
+export type SetCurrentTimelineInput = z.infer<typeof setCurrentTimelineSchema>;

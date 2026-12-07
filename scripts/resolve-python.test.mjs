@@ -130,6 +130,12 @@ class MediaPool:
 
 
 class Timeline:
+    def __init__(self, name="Timeline"):
+        self._name = name
+
+    def GetName(self):
+        return self._name
+
     def GetCurrentVideoItem(self):
         if os.environ.get("RESOLVE_TEST_NO_CLIP") == "1":
             return None
@@ -140,8 +146,30 @@ class Project:
     def GetMediaPool(self):
         return MediaPool()
 
+    def GetName(self):
+        _log("Project.GetName")
+        return "Project A"
+
     def GetCurrentTimeline(self):
-        return Timeline()
+        return Timeline("Main Timeline")
+
+    def GetTimelineCount(self):
+        _log("Project.GetTimelineCount")
+        if os.environ.get("RESOLVE_TEST_NO_TIMELINES") == "1":
+            return 0
+        return 2
+
+    def GetTimelineByIndex(self, index):
+        timelines = [None, Timeline("Main Timeline"), Timeline("Secondary")]
+        if index < 1 or index >= len(timelines):
+            return None
+        return timelines[index]
+
+    def SetCurrentTimeline(self, timeline):
+        _log("Project.SetCurrentTimeline", timeline.GetName() if hasattr(timeline, "GetName") else None)
+        if os.environ.get("RESOLVE_TEST_REJECT_SET_TIMELINE") == "1":
+            return False
+        return True
 
     def SetCurrentRenderFormatAndCodec(self, render_format, codec):
         _log("Project.SetCurrentRenderFormatAndCodec", render_format, codec)
@@ -166,6 +194,7 @@ class ProjectManager:
         return ["Project A", "Project B"]
 
     def GetCurrentProject(self):
+        _log("ProjectManager.GetCurrentProject")
         return Project()
 
 
@@ -372,15 +401,15 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
         settings: { TargetDir: "/out", CustomName: "render" },
       });
       assert.deepEqual(
-        run.calls.slice(1).map((call) => call.call),
+        run.calls.slice(2).map((call) => call.call),
         [
           "Project.SetCurrentRenderFormatAndCodec",
           "Project.SetRenderSettings",
           "Project.AddRenderJob",
         ],
       );
-      assert.deepEqual(run.calls[1].args, ["mp4", "H.264"]);
-      assert.deepEqual(run.calls[2].args, [{ TargetDir: "/out", CustomName: "render" }]);
+      assert.deepEqual(run.calls[2].args, ["mp4", "H.264"]);
+      assert.deepEqual(run.calls[3].args, [{ TargetDir: "/out", CustomName: "render" }]);
     });
 
     await t.test("set_render_job tanpa settings tidak memanggil SetRenderSettings", async () => {
@@ -393,7 +422,7 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
         settings: {},
       });
       assert.deepEqual(
-        run.calls.slice(1).map((call) => call.call),
+        run.calls.slice(2).map((call) => call.call),
         ["Project.SetCurrentRenderFormatAndCodec", "Project.AddRenderJob"],
       );
     });
@@ -409,6 +438,78 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       assert.deepEqual(all.json(), { ok: true, job_ids: [] });
       const startAll = all.calls.find((call) => call.call === "Project.StartRendering");
       assert.deepEqual(startAll.args, []);
+    });
+
+    await t.test("get_current_project mengembalikan nama project", async () => {
+      const run = await runBridge({ op: "get_current_project" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { name: "Project A" });
+      assert.deepEqual(
+        run.calls.map((call) => call.call),
+        ["scriptapp", "ProjectManager.GetCurrentProject", "Project.GetName"],
+      );
+    });
+
+    await t.test("list_timelines mengembalikan index 1-based + nama + count", async () => {
+      const run = await runBridge({ op: "list_timelines" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        timelines: [
+          { index: 1, name: "Main Timeline" },
+          { index: 2, name: "Secondary" },
+        ],
+        count: 2,
+      });
+      const calls = run.calls.map((call) => call.call);
+      assert.ok(calls.includes("Project.GetTimelineCount"));
+    });
+
+    await t.test("list_timelines tanpa timeline mengembalikan list kosong", async () => {
+      const run = await runBridge({ op: "list_timelines" }, { RESOLVE_TEST_NO_TIMELINES: "1" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { timelines: [], count: 0 });
+    });
+
+    await t.test("set_current_timeline by index memanggil SetCurrentTimeline", async () => {
+      const run = await runBridge({ op: "set_current_timeline", index: 2 });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { ok: true, name: "Secondary" });
+      const call = run.calls.find((entry) => entry.call === "Project.SetCurrentTimeline");
+      assert.ok(call);
+      assert.deepEqual(call.args, ["Secondary"]);
+    });
+
+    await t.test("set_current_timeline by name mencari timeline yang cocok", async () => {
+      const run = await runBridge({ op: "set_current_timeline", name: "Main Timeline" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), { ok: true, name: "Main Timeline" });
+    });
+
+    await t.test("set_current_timeline index tak valid memberi error", async () => {
+      const run = await runBridge({ op: "set_current_timeline", index: 99 });
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /tidak ditemukan/i);
+    });
+
+    await t.test("set_current_timeline name tak cocok memberi error", async () => {
+      const run = await runBridge({ op: "set_current_timeline", name: "Tidak Ada" });
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /tidak ditemukan/i);
+    });
+
+    await t.test("set_current_timeline tanpa index/name memberi error", async () => {
+      const run = await runBridge({ op: "set_current_timeline" });
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /wajib diisi/);
+    });
+
+    await t.test("set_current_timeline ditolak Resolve memberi error", async () => {
+      const run = await runBridge(
+        { op: "set_current_timeline", index: 1 },
+        { RESOLVE_TEST_REJECT_SET_TIMELINE: "1" },
+      );
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /ditolak/);
     });
 
     await t.test("Resolve tidak berjalan memberi error jelas", async () => {
