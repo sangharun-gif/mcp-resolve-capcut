@@ -341,14 +341,22 @@ ditambahkan di field `env` sesuai kebutuhan client.
 
 ## Rilis (maintainer)
 
-Paket dipublikasikan lewat GitHub Actions (`.github/workflows/release.yml`):
+Paket dipublikasikan lewat GitHub Actions (`.github/workflows/release.yml`)
+menggunakan **trusted publishing (OIDC)**, bukan token jangka panjang:
 
 1. Samakan versi di `packages/resolve-server/package.json` dan
    `packages/capcut-server/package.json`.
-2. Buat tag `vX.Y.Z` lalu push tag.
-3. Workflow menjalankan `npm ci`, `npm run typecheck`, `npm test`, lalu
-   `npm publish` untuk kedua paket dan membuat GitHub Release.
-4. Secret `NPM_TOKEN` harus tersedia di repository.
+2. Pastikan field `repository.url` pada kedua `package.json` cocok persis
+   dengan repository GitHub yang menjalankan workflow.
+3. Di npm, konfigurasikan Trusted Publisher untuk kedua paket ke workflow
+   `.github/workflows/release.yml` pada repository ini.
+4. Buat tag `vX.Y.Z` lalu push tag.
+5. Workflow menjalankan `npm ci`, `npm run typecheck`, `npm test`, lalu
+   `npm publish --provenance` untuk kedua paket dan membuat GitHub Release.
+
+Workflow memakai permission `id-token: write`, Node.js 24, npm terbaru, dan
+menonaktifkan cache paket pada release build. Tidak ada `NPM_TOKEN` yang
+perlu disimpan di repository; npm memverifikasi publish melalui OIDC.
 
 Untuk uji lokal tanpa publish:
 
