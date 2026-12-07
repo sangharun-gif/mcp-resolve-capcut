@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **17 tool** berbasis tugas:
+Dua server MCP terpisah, total **18 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 9 |
+| DaVinci Resolve | `packages/resolve-server` | 10 |
 | CapCut | `packages/capcut-server` | 8 |
 
-Bridge Resolve **nyata untuk 9 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 10 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -121,7 +121,7 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (9)
+### Server Resolve (10)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -134,6 +134,10 @@ dijalankan otomatis oleh harness ini.
 | `resolve_get_current_project` | – | `{ name }` |
 | `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
 | `resolve_set_current_timeline` | `index?`, `name?` (minimal salah satu wajib) | `{ ok, name }` |
+| `resolve_get_render_status` | `job_ids?` | `{ ok, jobs, count, errors }` |
+
+`resolve_get_render_status` mengembalikan `ok: false` dan daftar `errors` bila
+satu atau lebih job gagal; job yang berhasil tetap ada di `jobs`.
 
 Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 `ProjectManager.GetProjectListInCurrentFolder()`, `MediaPool.ImportMedia(items)`,
@@ -382,5 +386,3 @@ npm pack -w @mcp/capcut-server --dry-run
   root — `ImportMedia` menaruh item di folder yang sedang aktif.
 - `resolve_start_render` meneruskan nilai balik `Project.StartRendering()` apa
   adanya; API mengembalikan `false` bila render tidak bisa dimulai.
-- Belum ada tool status/progress render; keenam tool di atas hanya yang
-  pemanggilan API-nya terverifikasi di `fusionscript.pyi`.

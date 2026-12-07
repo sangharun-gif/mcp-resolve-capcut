@@ -145,3 +145,15 @@ export const setCurrentTimelineSchema = z
 export type GetCurrentProjectInput = Record<string, never>;
 export type ListTimelinesInput = Record<string, never>;
 export type SetCurrentTimelineInput = z.infer<typeof setCurrentTimelineSchema>;
+
+/** resolve_get_render_status */
+export const getRenderStatusInput = {
+  job_ids: z
+    .array(z.string().min(1))
+    .optional()
+    .describe("ID job render. Kosong = semua job di queue."),
+};
+
+export const getRenderStatusSchema = z.object(getRenderStatusInput);
+
+export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;

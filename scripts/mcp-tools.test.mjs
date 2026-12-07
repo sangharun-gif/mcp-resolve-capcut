@@ -47,13 +47,70 @@ process.stdout.write(JSON.stringify({
 /** ID segment harus ≥ 6 karakter (batas skema input CapCut). */
 const SEG = "segment-1";
 
+/** Helper Python palsu: mengembalikan partial failure untuk job "missing". */
+const FAKE_RESOLVE_BRIDGE = `import json, sys
+request = json.load(sys.stdin)
+job_ids = request.get("job_ids") or ["job-1"]
+if job_ids[0] == "missing":
+    print(json.dumps({
+        "ok": False,
+        "jobs": [{"job_id": "missing", "status": "Error", "error": "Job not found"}],
+        "count": 1,
+        "errors": [{"job_id": "missing", "error": "Job not found"}],
+    }))
+else:
+    print(json.dumps({
+        "ok": True,
+        "jobs": [{"job_id": "job-1", "status": "Complete", "completion_percentage": 100}],
+        "count": 1,
+        "errors": [],
+    }))
+`;
+
 /** Tool baca: satu-satunya yang boleh `readOnlyHint: true`. */
 const READ_ONLY_TOOLS = new Set([
   "capcut_get_draft_info",
   "resolve_list_projects",
   "resolve_get_current_project",
   "resolve_list_timelines",
+  "resolve_get_render_status",
 ]);
+
+test("resolve_get_render_status lolos outputSchema lewat tools/call", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-render-status-"));
+  const bridgePath = join(dir, "fake_resolve_bridge.py");
+  await writeFile(bridgePath, FAKE_RESOLVE_BRIDGE);
+  const session = openMcpSession({
+    scriptPath: resolveServerPath,
+    clientName: "mcp-render-status-test",
+    env: { RESOLVE_BRIDGE_SCRIPT: bridgePath },
+  });
+  const call = (id, jobIds) =>
+    session.request(id, "tools/call", {
+      name: "resolve_get_render_status",
+      arguments: { job_ids: jobIds },
+    });
+
+  try {
+    await session.initialize();
+
+    const partial = (await call(2, ["missing"])).result;
+    assert.equal(partial.isError, undefined);
+    assert.equal(partial.structuredContent.ok, false);
+    assert.deepEqual(partial.structuredContent.errors, [
+      { job_id: "missing", error: "Job not found" },
+    ]);
+    assert.equal(JSON.parse(partial.content[0].text).ok, false);
+
+    const success = (await call(3, ["job-1"])).result;
+    assert.equal(success.isError, undefined);
+    assert.equal(success.structuredContent.ok, true);
+    assert.deepEqual(success.structuredContent.errors, []);
+  } finally {
+    session.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-tools-"));
@@ -64,7 +121,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
     { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 8 },
-    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 9 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 10 },
   ];
 
   try {

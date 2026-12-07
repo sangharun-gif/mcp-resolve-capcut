@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 9 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 10 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -14,6 +14,7 @@ import {
   appendToTimelineOutput,
   applyLutOutput,
   getCurrentProjectOutput,
+  getRenderStatusOutput,
   importMediaOutput,
   listProjectsOutput,
   listTimelinesOutput,
@@ -25,6 +26,7 @@ import {
   appendToTimelineInput,
   applyLutInput,
   getCurrentProjectInput,
+  getRenderStatusInput,
   importMediaInput,
   listTimelinesInput,
   setCurrentTimelineInput,
@@ -304,6 +306,31 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  "resolve_get_render_status",
+  {
+    title: "Get render job status",
+    description:
+      "Mengembalikan status render job tertentu, atau semua job di queue bila " +
+      "job_ids kosong. Membungkus Project.GetRenderJobStatus() / GetRenderJobList().",
+    inputSchema: getRenderStatusInput,
+    outputSchema: getRenderStatusOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveGetRenderStatus(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 9 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 10 tool terdaftar");

@@ -187,6 +187,26 @@ class Project:
         _log("Project.StartRendering", *([] if job_ids is None else [job_ids]))
         return True
 
+    if os.environ.get("RESOLVE_TEST_NO_RENDER_LIST") != "1":
+        def GetRenderJobList(self):
+            _log("Project.GetRenderJobList")
+            if os.environ.get("RESOLVE_TEST_RENDER_LIST_RAISE") == "1":
+                raise RuntimeError("queue tidak bisa dibaca")
+            return [{"JobId": "job-1"}]
+
+    def GetRenderJobStatus(self, job_id):
+        _log("Project.GetRenderJobStatus", job_id)
+        if job_id == "missing":
+            return "Job not found"
+        return {
+            "JobId": job_id,
+            "JobStatus": "Complete",
+            "CompletionPercentage": 100.0,
+            "EstimatedTimeRemainingInMs": 0,
+            "TimeTakenToRenderInMs": 1234,
+            "Error": None,
+        }
+
 
 class ProjectManager:
     def GetProjectListInCurrentFolder(self):
@@ -510,6 +530,68 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       );
       assert.equal(run.status, 1);
       assert.match(run.error(), /ditolak/);
+    });
+
+    await t.test("get_render_status memanggil GetRenderJobStatus", async () => {
+      const run = await runBridge({ op: "get_render_status", job_ids: ["job-1"] });
+      assert.equal(run.status, 0, run.stderr);
+      const payload = run.json();
+      assert.equal(payload.ok, true);
+      assert.deepEqual(payload.errors, []);
+      assert.equal(payload.count, 1);
+      assert.equal(payload.jobs[0].job_id, "job-1");
+      assert.equal(payload.jobs[0].status, "Complete");
+      const call = run.calls.find((entry) => entry.call === "Project.GetRenderJobStatus");
+      assert.ok(call);
+    });
+
+    await t.test("get_render_status tanpa job_ids memakai GetRenderJobList", async () => {
+      const run = await runBridge({ op: "get_render_status" });
+      assert.equal(run.status, 0, run.stderr);
+      const payload = run.json();
+      assert.equal(payload.ok, true);
+      assert.deepEqual(payload.errors, []);
+      assert.equal(payload.count, 1);
+      const listCall = run.calls.find((entry) => entry.call === "Project.GetRenderJobList");
+      assert.ok(listCall);
+    });
+
+    await t.test("get_render_status gagal membaca daftar job memakai render_failed", async () => {
+      const run = await runBridge(
+        { op: "get_render_status" },
+        { RESOLVE_TEST_RENDER_LIST_RAISE: "1" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.render_failed");
+    });
+
+    await t.test("get_render_status tanpa GetRenderJobList memakai unsupported_api", async () => {
+      const run = await runBridge(
+        { op: "get_render_status" },
+        { RESOLVE_TEST_NO_RENDER_LIST: "1" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.unsupported_api");
+    });
+
+    await t.test("get_render_status job tak ditemukan mengembalikan error string", async () => {
+      const run = await runBridge({ op: "get_render_status", job_ids: ["missing"] });
+      assert.equal(run.status, 0, run.stderr);
+      const payload = run.json();
+      assert.equal(payload.ok, false);
+      assert.equal(payload.jobs[0].status, "Error");
+      assert.match(payload.jobs[0].error, /Job not found/);
+      assert.deepEqual(payload.errors, [{ job_id: "missing", error: "Job not found" }]);
+    });
+
+    await t.test("get_render_status partial failure tidak mengembalikan ok true", async () => {
+      const run = await runBridge({ op: "get_render_status", job_ids: ["job-1", "missing"] });
+      assert.equal(run.status, 0, run.stderr);
+      const payload = run.json();
+      assert.equal(payload.ok, false);
+      assert.equal(payload.count, 2);
+      assert.equal(payload.jobs[0].status, "Complete");
+      assert.deepEqual(payload.errors, [{ job_id: "missing", error: "Job not found" }]);
     });
 
     await t.test("Resolve tidak berjalan memberi error jelas", async () => {

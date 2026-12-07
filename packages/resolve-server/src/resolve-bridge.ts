@@ -79,6 +79,9 @@ export interface ResolveBridge {
 
   /** Project.SetCurrentTimeline(timeline) -> bool */
   setCurrentTimeline(input: SetCurrentTimelineInput): Promise<SetCurrentTimelineResult>;
+
+  /** Render: status job. */
+  getRenderStatus(jobIds?: string[]): Promise<GetRenderStatusResult>;
 }
 
 export interface ImportedClip {
@@ -164,6 +167,27 @@ export interface SetCurrentTimelineInput {
 export interface SetCurrentTimelineResult {
   ok: boolean;
   name: string;
+}
+
+export interface RenderJobStatus {
+  job_id: string;
+  status: string;
+  completion_percentage?: number;
+  estimated_time_remaining_ms?: number;
+  time_taken_ms?: number;
+  error?: string;
+}
+
+export interface RenderStatusError {
+  job_id: string;
+  error: string;
+}
+
+export interface GetRenderStatusResult {
+  ok: boolean;
+  jobs: RenderJobStatus[];
+  count: number;
+  errors: RenderStatusError[];
 }
 
 type BridgeRequest = Record<string, unknown>;
@@ -391,6 +415,12 @@ export function createBridge(): ResolveBridge {
         op: "set_current_timeline",
         ...(input.index !== undefined ? { index: input.index } : {}),
         ...(input.name !== undefined ? { name: input.name } : {}),
+      }),
+
+    getRenderStatus: (jobIds) =>
+      invoke<GetRenderStatusResult>({
+        op: "get_render_status",
+        ...(jobIds !== undefined ? { job_ids: jobIds } : {}),
       }),
   };
 }

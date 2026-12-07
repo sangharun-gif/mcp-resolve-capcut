@@ -86,3 +86,26 @@ export const setCurrentTimelineOutput = {
   ok: z.boolean(),
   name: z.string(),
 };
+
+const renderJobStatus = z
+  .object({
+    job_id: z.string(),
+    status: z.string(),
+    completion_percentage: z.number().optional(),
+    estimated_time_remaining_ms: z.number().optional(),
+    time_taken_ms: z.number().optional(),
+    error: z.string().optional(),
+  })
+  .passthrough();
+
+export const getRenderStatusOutput = {
+  ok: z.boolean(),
+  jobs: z.array(renderJobStatus),
+  count: z.number().int().min(0),
+  errors: z.array(
+    z.object({
+      job_id: z.string(),
+      error: z.string(),
+    }),
+  ),
+};

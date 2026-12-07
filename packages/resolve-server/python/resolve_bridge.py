@@ -400,6 +400,67 @@ def _set_current_timeline(request):
     }
 
 
+def _get_render_status(request):
+    project = _project()
+    if not hasattr(project, "GetRenderJobStatus"):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung Project.GetRenderJobStatus().",
+            "resolve.unsupported_api",
+        )
+
+    job_ids = request.get("job_ids") or []
+    if not job_ids:
+        if not hasattr(project, "GetRenderJobList"):
+            raise BridgeError(
+                "Resolve versi ini tidak mendukung Project.GetRenderJobList().",
+                "resolve.unsupported_api",
+            )
+        try:
+            listed = project.GetRenderJobList() or []
+        except Exception as exc:
+            raise BridgeError("GetRenderJobList gagal: %s" % exc, "resolve.render_failed")
+        if isinstance(listed, dict):
+            listed = list(listed.values())
+        for entry in listed:
+            if isinstance(entry, dict):
+                jid = entry.get("JobId") or entry.get("JobID") or entry.get("id")
+                if jid is not None and str(jid) not in job_ids:
+                    job_ids.append(str(jid))
+
+    jobs = []
+    errors = []
+    for jid in job_ids:
+        try:
+            result = project.GetRenderJobStatus(str(jid))
+        except Exception as exc:
+            result = str(exc)
+        if isinstance(result, str):
+            jobs.append({
+                "job_id": str(jid),
+                "status": "Error",
+                "error": result,
+            })
+            errors.append({"job_id": str(jid), "error": result})
+        elif isinstance(result, dict):
+            job_id = str(result.get("JobId") or result.get("JobID") or jid)
+            error = result.get("Error")
+            job = {
+                "job_id": job_id,
+                "status": str(result.get("JobStatus") or result.get("Status") or ""),
+                "completion_percentage": result.get("CompletionPercentage"),
+                "estimated_time_remaining_ms": result.get("EstimatedTimeRemainingInMs"),
+                "time_taken_ms": result.get("TimeTakenToRenderInMs"),
+            }
+            if error:
+                job["error"] = str(error)
+                errors.append({"job_id": job_id, "error": str(error)})
+            jobs.append(job)
+        else:
+            jobs.append({"job_id": str(jid), "status": str(result)})
+
+    return {"ok": not errors, "jobs": jobs, "count": len(jobs), "errors": errors}
+
+
 OPERATIONS = {
     "list_projects": _list_projects,
     "import_media": _import_media,
@@ -410,6 +471,7 @@ OPERATIONS = {
     "get_current_project": _get_current_project,
     "list_timelines": _list_timelines,
     "set_current_timeline": _set_current_timeline,
+    "get_render_status": _get_render_status,
 }
 
 

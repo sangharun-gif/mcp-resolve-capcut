@@ -2,13 +2,14 @@ import type {
   AppendToTimelineInput,
   ApplyLutInput,
   GetCurrentProjectInput,
+  GetRenderStatusInput,
   ImportMediaInput,
   ListTimelinesInput,
   SetCurrentTimelineInput,
   SetRenderJobInput,
   StartRenderInput,
 } from "./schemas.js";
-import { setCurrentTimelineSchema } from "./schemas.js";
+import { getRenderStatusSchema, setCurrentTimelineSchema } from "./schemas.js";
 import { ResolveError } from "./errors.js";
 import type { ResolveBridge } from "./resolve-bridge.js";
 
@@ -70,6 +71,19 @@ export function createHandlers(bridge: ResolveBridge) {
         );
       }
       return bridge.setCurrentTimeline(parsed.data);
+    },
+
+    async resolveGetRenderStatus(input: GetRenderStatusInput) {
+      const parsed = getRenderStatusSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_get_render_status: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.getRenderStatus(parsed.data.job_ids);
     },
   };
 }

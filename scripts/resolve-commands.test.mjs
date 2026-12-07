@@ -88,6 +88,7 @@ const responses = {
   get_current_project: { name: "Project A" },
   list_timelines: { timelines: [{ index: 1, name: "Main Timeline" }], count: 1 },
   set_current_timeline: { ok: true, name: "Main Timeline" },
+  get_render_status: { ok: true, jobs: [{ job_id: "job-1", status: "Complete", completion_percentage: 100 }], count: 1, errors: [] },
   broken: { error: "Tidak ada timeline aktif di project." },
   garbage: { raw: "bukan json" },
 };
@@ -205,6 +206,12 @@ const scenarios = [
     request: { op: "set_current_timeline" },
     invoke: (bridge) => bridge.setCurrentTimeline({}),
   },
+  {
+    name: "getRenderStatus mengirim payload",
+    expected: responses.get_render_status,
+    request: { op: "get_render_status", job_ids: ["job-1"] },
+    invoke: (bridge) => bridge.getRenderStatus(["job-1"]),
+  },
 ];
 
 const dir = await mkdtemp(join(tmpdir(), "resolve-commands-"));
@@ -225,7 +232,7 @@ process.env.RESOLVE_TEST_RESPONSES = responsesPath;
 const { createBridge } = await import(pathToFileURL(bridgePath).href);
 const bridge = createBridge();
 
-test("bridge Resolve memetakan 9 tool ke request helper Python", async (t) => {
+test("bridge Resolve memetakan 10 tool ke request helper Python", async (t) => {
   try {
     for (const scenario of scenarios) {
       await t.test(scenario.name, async () => {

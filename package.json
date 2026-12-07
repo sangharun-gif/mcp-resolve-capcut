@@ -3,7 +3,7 @@
   "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Skeleton dua server MCP berbasis tugas: DaVinci Resolve (9 tool) + CapCut (8 tool)",
+  "description": "Skeleton dua server MCP berbasis tugas: DaVinci Resolve (10 tool) + CapCut (8 tool)",
   "workspaces": [
     "packages/*"
   ],

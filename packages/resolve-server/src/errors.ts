@@ -32,6 +32,7 @@ export const RESOLVE_ERROR_CODES = [
   "resolve.render_format_rejected",
   "resolve.render_settings_rejected",
   "resolve.render_job_failed",
+  "resolve.render_failed",
   // Argumen request.
   "resolve.invalid_request",
   // Kesalahan di luar dugaan.
