@@ -32,12 +32,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build packages
-        run: npm run build
-
-      - name: Preflight package contents
-        run: npm pack --dry-run --workspaces
-
       - name: Verify tag version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -50,6 +44,9 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Preflight package contents
+        run: npm pack --dry-run --workspaces
 
       - name: Publish packages
         run: npm publish --workspaces --provenance

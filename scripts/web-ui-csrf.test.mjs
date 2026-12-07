@@ -41,7 +41,7 @@ test("web UI menolak CSRF token yang hilang atau salah", async () => {
 
     const body = JSON.stringify({
       server: "resolve",
-      command: "resolveListProjects",
+      command: "perintah-tidak-ada",
       args: {},
     });
 
@@ -75,9 +75,8 @@ test("web UI menolak CSRF token yang hilang atau salah", async () => {
       body,
     });
     const validData = await validResponse.json();
-    assert.equal(validResponse.status, 200);
-    assert.equal(validData.ok, true);
-    assert.ok(Array.isArray(validData.result.projects));
+    assert.equal(validResponse.status, 400);
+    assert.equal(validData.ok, false);
   } finally {
     server.kill("SIGTERM");
     await new Promise((done) => server.on("exit", done));

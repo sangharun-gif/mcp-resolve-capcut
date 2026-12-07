@@ -259,12 +259,6 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
         return;
       }
-      const currentPort = server.address()?.port ?? port;
-      const origin = req.headers.origin;
-      if (origin && origin !== `http://${host}:${currentPort}`) {
-        sendJson(res, 403, { ok: false, error: "Origin request tidak diizinkan." });
-        return;
-      }
       let body;
       try {
         body = await readBody(req);
