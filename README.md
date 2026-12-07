@@ -299,6 +299,8 @@ npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut
 
 Konfigurasi client MCP (contoh):
 
+Pengembangan lokal (setelah `npm run build`):
+
 ```json
 {
   "mcpServers": {
@@ -306,6 +308,54 @@ Konfigurasi client MCP (contoh):
     "capcut":  { "command": "node", "args": ["/path/ke/packages/capcut-server/dist/index.js"] }
   }
 }
+```
+
+Dari npm (setelah paket dirilis):
+
+```json
+{
+  "mcpServers": {
+    "resolve": { "command": "npx", "args": ["-y", "@mcp/resolve-server"] },
+    "capcut":  { "command": "npx", "args": ["-y", "@mcp/capcut-server"] }
+  }
+}
+```
+
+Atau instal global lalu panggil binary-nya:
+
+```bash
+npm install -g @mcp/resolve-server @mcp/capcut-server
+```
+
+```json
+{
+  "mcpServers": {
+    "resolve": { "command": "resolve-mcp" },
+    "capcut":  { "command": "capcut-mcp" }
+  }
+}
+```
+
+Environment variables (`CAPCUT_CLI`, `RESOLVE_PYTHON`, timeout, dan sebagainya) dapat
+ditambahkan di field `env` sesuai kebutuhan client.
+
+## Rilis (maintainer)
+
+Paket dipublikasikan lewat GitHub Actions (`.github/workflows/release.yml`):
+
+1. Samakan versi di `packages/resolve-server/package.json` dan
+   `packages/capcut-server/package.json`.
+2. Buat tag `vX.Y.Z` lalu push tag.
+3. Workflow menjalankan `npm ci`, `npm run typecheck`, `npm test`, lalu
+   `npm publish` untuk kedua paket dan membuat GitHub Release.
+4. Secret `NPM_TOKEN` harus tersedia di repository.
+
+Untuk uji lokal tanpa publish:
+
+```bash
+npm run build
+npm pack -w @mcp/resolve-server --dry-run
+npm pack -w @mcp/capcut-server --dry-run
 ```
 
 ## Catatan Resolve
