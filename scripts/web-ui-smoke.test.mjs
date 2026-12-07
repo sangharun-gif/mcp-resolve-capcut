@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { statSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +40,7 @@ test("web UI health dan command dasar berfungsi", async () => {
   });
 
   let stderr = "";
+  let draftPath = null;
   server.stderr.on("data", (chunk) => {
     stderr += chunk.toString();
   });
@@ -59,10 +60,15 @@ test("web UI health dan command dasar berfungsi", async () => {
     assert.equal(health.ok, true);
     assert.equal(health.resolve.length, 6);
     assert.equal(health.capcut.length, 8);
+    const csrfToken = health.csrfToken;
+    assert.ok(csrfToken);
 
     const resolveResponse = await fetch(`${baseUrl}/api/run`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
       body: JSON.stringify({
         server: "resolve",
         command: "resolveListProjects",
@@ -86,6 +92,7 @@ test("web UI health dan command dasar berfungsi", async () => {
       const initData = await initResponse.json();
       assert.equal(initData.ok, true);
       assert.ok(initData.result.draft_path);
+      draftPath = initData.result.draft_path;
 
       const infoResponse = await fetch(`${baseUrl}/api/run`, {
         method: "POST",
@@ -101,6 +108,13 @@ test("web UI health dan command dasar berfungsi", async () => {
       assert.equal(infoData.result.name.startsWith("web-ui-smoke-"), true);
     }
   } finally {
+    if (draftPath) {
+      try {
+        rmSync(draftPath, { recursive: true, force: true });
+      } catch {
+        // Best-effort cleanup.
+      }
+    }
     server.kill("SIGTERM");
     await new Promise((done) => server.on("exit", done));
   }

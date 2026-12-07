@@ -1,4 +1,5 @@
 import http from "node:http";
+import crypto from "node:crypto";
 import { access, readFile } from "node:fs/promises";
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -92,6 +93,8 @@ const { createHandlers: createCapCutHandlers } = await import(
 
 const resolveHandlers = createResolveHandlers(createResolveBridge());
 const capcutHandlers = createCapCutHandlers(createCapCutBridge());
+
+const csrfToken = crypto.randomBytes(32).toString("hex");
 
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 const host = process.env.HOST || "127.0.0.1";
@@ -224,17 +227,36 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.url === "/" || req.url === "/index.html") {
       const html = await readFile(join(root, "index.html"), "utf8");
+      const htmlWithToken = html.includes("</head>")
+        ? html.replace("</head>", `<meta name="csrf-token" content="${csrfToken}"></head>`)
+        : `<meta name="csrf-token" content="${csrfToken}">${html}`;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(html);
+      res.end(htmlWithToken);
       return;
     }
 
     if (req.url === "/api/health" && req.method === "GET") {
-      sendJson(res, 200, { ok: true, resolve: Object.keys(resolveHandlers), capcut: Object.keys(capcutHandlers) });
+      sendJson(res, 200, {
+        ok: true,
+        resolve: Object.keys(resolveHandlers),
+        capcut: Object.keys(capcutHandlers),
+        csrfToken,
+      });
       return;
     }
 
     if (req.url === "/api/run" && req.method === "POST") {
+      const suppliedToken = req.headers["x-csrf-token"];
+      if (suppliedToken !== csrfToken) {
+        sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
+        return;
+      }
+      const currentPort = server.address()?.port ?? port;
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}:${currentPort}`) {
+        sendJson(res, 403, { ok: false, error: "Origin request tidak diizinkan." });
+        return;
+      }
       let body;
       try {
         body = await readBody(req);
