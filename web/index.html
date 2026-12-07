@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Panel Kontrol MCP</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f6f7f9; color: #1f2937; }
+    header { background: #111827; color: #fff; padding: 16px 24px; }
+    main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+    h2 { margin-top: 0; }
+    label { display: block; font-weight: 600; margin: 12px 0 4px; }
+    input, select, textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
+    textarea { min-height: 80px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    pre { background: #0f172a; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; max-height: 360px; }
+    .status { margin-top: 8px; font-size: 14px; }
+    .ok { color: #16a34a; }
+    .err { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Panel Kontrol MCP</h1>
+    <p>Jalankan perintah Resolve / CapCut tanpa mengetik JSON.</p>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Pilih Program dan Perintah</h2>
+      <div class="row">
+        <div>
+          <label for="program">Program</label>
+          <select id="program">
+            <option value="resolve">DaVinci Resolve</option>
+            <option value="capcut">CapCut</option>
+          </select>
+        </div>
+        <div>
+          <label for="command">Perintah</label>
+          <select id="command"></select>
+        </div>
+      </div>
+      <div id="fields"></div>
+      <button id="run" style="margin-top:16px">Jalankan</button>
+      <div id="status" class="status"></div>
+    </div>
+    <div class="card">
+      <h2>Hasil</h2>
+      <pre id="result">Belum ada perintah dijalankan.</pre>
+    </div>
+  </main>
+
+  <script>
+    const commands = {
+      resolve: [
+        { id: "resolveListProjects", label: "Daftar project", fields: [] },
+        { id: "resolveImportMedia", label: "Import media", fields: [
+          { name: "paths", label: "Path file (satu per baris)", type: "textarea", required: true }
+        ]},
+        { id: "resolveAppendToTimeline", label: "Append ke timeline", fields: [
+          { name: "clips", label: "Data clip (JSON)", type: "textarea", required: true }
+        ]},
+        { id: "resolveApplyLut", label: "Pasang LUT", fields: [
+          { name: "lut_path", label: "Path file LUT", type: "text", required: true },
+          { name: "node_index", label: "Nomor node", type: "number", default: 1 }
+        ]},
+        { id: "resolveSetRenderJob", label: "Atur render job", fields: [
+          { name: "format", label: "Format", type: "text", required: true },
+          { name: "codec", label: "Codec", type: "text", required: true },
+          { name: "settings", label: "Settings (JSON, opsional)", type: "textarea" }
+        ]},
+        { id: "resolveStartRender", label: "Mulai render", fields: [
+          { name: "job_ids", label: "Job ID (satu per baris, kosong = semua)", type: "textarea" }
+        ]}
+      ],
+      capcut: [
+        { id: "capcutGetDraftInfo", label: "Info draft", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true }
+        ]},
+        { id: "capcutInitDraft", label: "Buat draft baru", fields: [
+          { name: "name", label: "Nama project", type: "text", required: true },
+          { name: "ratio", label: "Rasio", type: "select", options: ["16:9","9:16","1:1","4:3","3:4"], default: "16:9" },
+          { name: "width", label: "Lebar (opsional)", type: "number" },
+          { name: "height", label: "Tinggi (opsional)", type: "number" }
+        ]},
+        { id: "capcutAddVideo", label: "Tambah video/gambar", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "path", label: "Path media", type: "text", required: true },
+          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+          { name: "duration", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
+          { name: "width", label: "Lebar (opsional)", type: "number" },
+          { name: "height", label: "Tinggi (opsional)", type: "number" },
+          { name: "track_name", label: "Nama track", type: "text", default: "video" }
+        ]},
+        { id: "capcutAddAudio", label: "Tambah audio", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "path", label: "Path audio", type: "text", required: true },
+          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+          { name: "duration", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
+          { name: "volume", label: "Volume", type: "number", default: 1 },
+          { name: "track_name", label: "Nama track", type: "text", default: "audio" }
+        ]},
+        { id: "capcutAddText", label: "Tambah teks", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "text", label: "Teks", type: "text", required: true },
+          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+          { name: "duration", label: "Durasi (detik)", type: "number", seconds: true, required: true },
+          { name: "font_size", label: "Ukuran font", type: "number", default: 8 },
+          { name: "color", label: "Warna (#RRGGBB)", type: "text", default: "#FFFFFF" },
+          { name: "alignment", label: "Perataan", type: "select", options: [0,1,2], default: 1 },
+          { name: "x", label: "X (opsional)", type: "number" },
+          { name: "y", label: "Y (opsional)", type: "number" },
+          { name: "track_name", label: "Nama track", type: "text", default: "text" }
+        ]},
+        { id: "capcutAddTransition", label: "Tambah transisi", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "segment_id", label: "ID segment", type: "text", required: true },
+          { name: "slug", label: "Slug transisi", type: "text", required: true },
+          { name: "duration", label: "Durasi (detik, opsional)", type: "number", seconds: true }
+        ]},
+        { id: "capcutSetSpeed", label: "Atur kecepatan", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "segment_id", label: "ID segment", type: "text", required: true },
+          { name: "multiplier", label: "Pengali kecepatan", type: "number", default: 1 }
+        ]},
+        { id: "capcutSetVolume", label: "Atur volume", fields: [
+          { name: "draft_path", label: "Path draft", type: "text", required: true },
+          { name: "segment_id", label: "ID segment", type: "text", required: true },
+          { name: "volume", label: "Volume", type: "number", default: 1 }
+        ]}
+      ]
+    };
+
+    const programEl = document.getElementById("program");
+    const commandEl = document.getElementById("command");
+    const fieldsEl = document.getElementById("fields");
+    const runBtn = document.getElementById("run");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+
+    function renderCommands() {
+      const prog = programEl.value;
+      commandEl.innerHTML = "";
+      for (const cmd of commands[prog]) {
+        const opt = document.createElement("option");
+        opt.value = cmd.id;
+        opt.textContent = cmd.label;
+        commandEl.appendChild(opt);
+      }
+      renderFields();
+    }
+
+    function renderFields() {
+      const prog = programEl.value;
+      const cmd = commands[prog].find(c => c.id === commandEl.value);
+      fieldsEl.innerHTML = "";
+      for (const f of cmd.fields) {
+        const label = document.createElement("label");
+        label.textContent = f.label + (f.required ? " *" : "");
+        label.htmlFor = f.name;
+        fieldsEl.appendChild(label);
+
+        let input;
+        if (f.type === "textarea") {
+          input = document.createElement("textarea");
+        } else if (f.type === "select") {
+          input = document.createElement("select");
+          for (const opt of f.options) {
+            const o = document.createElement("option");
+            o.value = opt;
+            o.textContent = opt;
+            if (f.default === opt) o.selected = true;
+            input.appendChild(o);
+          }
+        } else {
+          input = document.createElement("input");
+          input.type = f.type;
+        }
+        input.id = f.name;
+        input.name = f.name;
+        if (f.default !== undefined && f.type !== "select") input.value = f.default;
+        if (f.required) input.required = true;
+        fieldsEl.appendChild(input);
+      }
+    }
+
+    function collectArgs(cmd) {
+      const args = {};
+      for (const f of cmd.fields) {
+        const el = document.getElementById(f.name);
+        let value = el.value;
+        if (f.type === "number") {
+          if (value === "") {
+            if (f.required) throw new Error(f.label + " wajib diisi.");
+            continue;
+          }
+          value = Number(value);
+          if (f.seconds) value = Math.round(value * 1000000);
+        }
+        if (f.type === "textarea") {
+          if (f.name === "paths") {
+            const items = value.split(/\n|,/).map(s => s.trim()).filter(Boolean);
+            if (f.required && items.length === 0) throw new Error(f.label + " wajib diisi.");
+            if (items.length) args[f.name] = items;
+            continue;
+          }
+          if (f.name === "clips" || f.name === "settings") {
+            if (value.trim()) args[f.name] = JSON.parse(value);
+            else if (f.required) throw new Error(f.label + " wajib diisi.");
+            continue;
+          }
+          if (f.name === "job_ids") {
+            const items = value.split(/\n|,/).map(s => s.trim()).filter(Boolean);
+            if (items.length) args.job_ids = items;
+            continue;
+          }
+        }
+        if (value !== "" && value !== null && value !== undefined) {
+          args[f.name] = value;
+        } else if (f.required) {
+          throw new Error(f.label + " wajib diisi.");
+        }
+      }
+      // Normalisasi nama field waktu untuk handler
+      if (args.start !== undefined) { args.start_us = args.start; delete args.start; }
+      if (args.duration !== undefined) { args.duration_us = args.duration; delete args.duration; }
+      return args;
+    }
+
+    programEl.addEventListener("change", renderCommands);
+    commandEl.addEventListener("change", renderFields);
+    renderCommands();
+
+    runBtn.addEventListener("click", async () => {
+      const prog = programEl.value;
+      const cmd = commands[prog].find(c => c.id === commandEl.value);
+      let args;
+      try {
+        args = collectArgs(cmd);
+      } catch (e) {
+        statusEl.textContent = e.message;
+        statusEl.className = "status err";
+        return;
+      }
+      runBtn.disabled = true;
+      statusEl.textContent = "Menjalankan...";
+      statusEl.className = "status";
+      try {
+        const resp = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ server: prog, command: cmd.id, args })
+        });
+        const data = await resp.json();
+        resultEl.textContent = JSON.stringify(data, null, 2);
+        if (data.ok) {
+          statusEl.textContent = "Berhasil.";
+          statusEl.className = "status ok";
+        } else {
+          statusEl.textContent = data.error || "Gagal.";
+          statusEl.className = "status err";
+        }
+      } catch (e) {
+        statusEl.textContent = "Kesalahan jaringan: " + e.message;
+        statusEl.className = "status err";
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
