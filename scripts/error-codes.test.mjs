@@ -194,6 +194,19 @@ test("error tool membawa kode stabil", { skip: skipOnWindows }, async (t) => {
       expectError(result, "tool.not_found");
     });
 
+    const outputMismatchCli = await script(
+      "cli-output-mismatch.mjs",
+      fakeCli({ stdout: JSON.stringify({ id: 123 }) }),
+    );
+
+    await t.test("tool.output_mismatch dari validasi output SDK", async () => {
+      const result = await capcut({ CAPCUT_CLI: outputMismatchCli }, (session) =>
+        capcutTool(session, "capcut_get_draft_info", { draft_path: DRAFT }),
+      );
+      expectError(result, "tool.output_mismatch", { hint: true });
+      assert.match(result.structuredContent.message, /Output validation error/);
+    });
+
     await t.test("resolve.python_missing", async () => {
       const result = await resolve({ RESOLVE_PYTHON: join(dir, "python-tidak-ada") }, (session) =>
         resolveTool(session, {}),
