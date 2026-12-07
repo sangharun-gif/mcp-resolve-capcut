@@ -110,11 +110,8 @@ export function fromSdkMessage(message: string): ResolveError {
 /**
  * Pasang shim pada `createToolError` privat SDK. Lihat capcut/errors.ts.
  */
-export function installSdkToolErrorShim(
-  server: unknown,
-  mapMessage: (message: string) => ResolveError = fromSdkMessage,
-): void {
+export function installSdkToolErrorShim(server: unknown): void {
   const target = server as { createToolError?: (message: string) => unknown };
   target.createToolError = (message: string) =>
-    formatToolError(mapMessage(message));
+    formatToolError(fromSdkMessage(message));
 }

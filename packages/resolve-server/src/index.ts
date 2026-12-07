@@ -28,7 +28,6 @@ import {
 import {
   ResolveError,
   formatToolError,
-  fromSdkMessage,
   installSdkToolErrorShim,
 } from "./errors.js";
 import { createBridge } from "./resolve-bridge.js";
@@ -40,7 +39,7 @@ const server = new McpServer({
   name: "resolve-mcp",
   version: "0.1.0",
 });
-installSdkToolErrorShim(server, fromSdkMessage);
+installSdkToolErrorShim(server);
 
 /**
  * Bungkus hasil handler jadi hasil MCP: `structuredContent` (divalidasi SDK

@@ -100,11 +100,8 @@ export function fromSdkMessage(message: string): CapCutError {
  * berubah dan metode itu hilang, assignment ini tetap aman (tidak mematikan
  * server); regresi terdeteksi oleh `scripts/error-codes.test.mjs`.
  */
-export function installSdkToolErrorShim(
-  server: unknown,
-  mapMessage: (message: string) => CapCutError = fromSdkMessage,
-): void {
+export function installSdkToolErrorShim(server: unknown): void {
   const target = server as { createToolError?: (message: string) => unknown };
   target.createToolError = (message: string) =>
-    formatToolError(mapMessage(message));
+    formatToolError(fromSdkMessage(message));
 }

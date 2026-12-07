@@ -32,7 +32,6 @@ import { createBridge, killActiveCommands } from "./capcut-bridge.js";
 import {
   CapCutError,
   formatToolError,
-  fromSdkMessage,
   installSdkToolErrorShim,
 } from "./errors.js";
 
@@ -78,7 +77,7 @@ const server = new McpServer({
   name: "capcut-mcp",
   version: "0.1.0",
 });
-installSdkToolErrorShim(server, fromSdkMessage);
+installSdkToolErrorShim(server);
 
 /**
  * Bungkus hasil handler: `structuredContent` (divalidasi SDK terhadap
