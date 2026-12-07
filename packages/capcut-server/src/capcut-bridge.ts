@@ -565,6 +565,31 @@ function assertSafePath(value: string, label: string): void {
   }
 }
 
+/** Validasi identifier (segment_id, slug, dsb.) yang bukan path. */
+function assertSafeIdentifier(value: string, label: string): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new CapCutError("capcut.invalid_arguments", `${label} tidak boleh kosong.`);
+  }
+  if (/[\x00-\x1f]/.test(value)) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} mengandung karakter kontrol yang tidak valid.`,
+    );
+  }
+  if (/[\\/]/.test(value) || value.split(/[\\/]/).includes("..")) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} tidak boleh mengandung path, separator, atau traversal.`,
+    );
+  }
+  if (value.startsWith("-")) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} tidak boleh diawali "-".`,
+    );
+  }
+}
+
 /** Validasi nama draft baru (tidak boleh path/separator/traversal). */
 function assertSafeDraftName(value: string): void {
   if (typeof value !== "string" || value.trim().length === 0) {
@@ -590,16 +615,19 @@ function assertSafeDraftName(value: string): void {
  * file draft belum ada (mis. init). Kegagalan snapshot menggagalkan mutasi.
  */
 async function snapshotDraft(draftPath: string): Promise<void> {
-  const target = draftPath.endsWith("draft_content.json")
+  // Tentukan target dari stat: file disnapshot langsung, direktori (atau path
+  // yang belum ada) dianggap berisi draft_content.json.
+  const stat = await fs.stat(draftPath).catch(() => null);
+  const target = stat?.isFile()
     ? draftPath
     : resolve(draftPath, "draft_content.json");
-  let stat;
+  let targetStat;
   try {
-    stat = await fs.stat(target);
+    targetStat = await fs.stat(target);
   } catch {
     return;
   }
-  if (!stat.isFile()) return;
+  if (!targetStat.isFile()) return;
 
   const backup = `${target}.bak`;
   const temp = `${backup}.${process.pid}.${Date.now()}`;
@@ -620,6 +648,15 @@ async function snapshotDraft(draftPath: string): Promise<void> {
       }`,
     );
   }
+}
+
+/** Snapshot draft lalu jalankan mutasi; serialisasi tetap di `onDraft`. */
+async function mutateDraft<T>(
+  draftPath: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  await snapshotDraft(draftPath);
+  return task();
 }
 
 export function createBridge(): CapCutBridge {
@@ -668,10 +705,9 @@ export function createBridge(): CapCutBridge {
       if (input.width !== undefined) args.push("--width", String(input.width));
       if (input.height !== undefined) args.push("--height", String(input.height));
       args.push("--track-name", input.track_name);
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<AddClipResult>(args);
-      });
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<AddClipResult>(args)),
+      );
     },
 
     addAudio: (input) => {
@@ -680,10 +716,9 @@ export function createBridge(): CapCutBridge {
       const args = ["add-audio", input.draft_path, input.path, cliTime(input.start_us)];
       if (input.duration_us > 0) args.push(cliTime(input.duration_us));
       args.push("--volume", String(input.volume), "--track-name", input.track_name);
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<AddClipResult>(args);
-      });
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<AddClipResult>(args)),
+      );
     },
 
     addText: (input) => {
@@ -704,51 +739,51 @@ export function createBridge(): CapCutBridge {
       if (input.x !== undefined) args.push("--x", String(input.x));
       if (input.y !== undefined) args.push("--y", String(input.y));
       args.push("--track-name", input.track_name);
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<AddTextResult>(args);
-      });
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<AddTextResult>(args)),
+      );
     },
 
     addTransition: (input) => {
       assertSafePath(input.draft_path, "draft_path");
-      assertSafePath(input.segment_id, "segment_id");
+      assertSafeIdentifier(input.segment_id, "segment_id");
       const args = ["transition", input.draft_path, input.segment_id, input.slug];
       if (input.duration_us !== undefined) {
         args.push("--duration", cliTime(input.duration_us));
       }
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<AddTransitionResult>(args);
-      });
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<AddTransitionResult>(args)),
+      );
     },
 
     setSpeed: (input) => {
       assertSafePath(input.draft_path, "draft_path");
-      assertSafePath(input.segment_id, "segment_id");
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<SetSpeedResult>([
-          "speed",
-          input.draft_path,
-          input.segment_id,
-          String(input.multiplier),
-        ]);
-      });
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () =>
+          run<SetSpeedResult>([
+            "speed",
+            input.draft_path,
+            input.segment_id,
+            String(input.multiplier),
+          ]),
+        ),
+      );
     },
 
     setVolume: (input) => {
       assertSafePath(input.draft_path, "draft_path");
-      assertSafePath(input.segment_id, "segment_id");
-      return onDraft(input.draft_path, async () => {
-        await snapshotDraft(input.draft_path);
-        return run<SetVolumeResult>([
-          "volume",
-          input.draft_path,
-          input.segment_id,
-          String(input.volume),
-        ]);
-      });
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () =>
+          run<SetVolumeResult>([
+            "volume",
+            input.draft_path,
+            input.segment_id,
+            String(input.volume),
+          ]),
+        ),
+      );
     },
   };
 }
