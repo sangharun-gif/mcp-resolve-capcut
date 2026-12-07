@@ -1,9 +1,27 @@
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
+
+const requiredBuildFiles = [
+  "../packages/resolve-server/dist/resolve-bridge.js",
+  "../packages/resolve-server/dist/handlers.js",
+  "../packages/capcut-server/dist/capcut-bridge.js",
+  "../packages/capcut-server/dist/handlers.js",
+];
+
+for (const relativePath of requiredBuildFiles) {
+  try {
+    await access(new URL(relativePath, import.meta.url));
+  } catch {
+    console.error("[web-ui] Build output belum ada.");
+    console.error("[web-ui] Jalankan dari root proyek: npm run build");
+    console.error(`[web-ui] File yang dicari: ${relativePath}`);
+    process.exit(1);
+  }
+}
 
 const { createBridge: createResolveBridge } = await import(
   "../packages/resolve-server/dist/resolve-bridge.js"
