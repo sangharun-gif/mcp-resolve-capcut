@@ -292,11 +292,18 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
         return;
       }
+      if (inFlight.has("resolve")) {
+        sendJson(res, 409, { ok: false, busy: true });
+        return;
+      }
+      inFlight.add("resolve");
       try {
         await withTimeout(resolveHandlers.resolveListProjects({}), COMMAND_TIMEOUT_MS);
         sendJson(res, 200, { ok: true });
       } catch {
         sendJson(res, 200, { ok: false });
+      } finally {
+        inFlight.delete("resolve");
       }
       return;
     }
