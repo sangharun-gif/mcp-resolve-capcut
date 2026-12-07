@@ -289,29 +289,61 @@ function invoke<T>(request: BridgeRequest): Promise<T> {
   });
 }
 
+/** Tolak path dengan traversal/karakter kontrol (audit input). */
+function assertSafePath(value: string, label: string): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new ResolveError("resolve.invalid_request", `${label} tidak boleh kosong.`);
+  }
+  if (/[\x00-\x1f]/.test(value)) {
+    throw new ResolveError(
+      "resolve.invalid_request",
+      `${label} mengandung karakter kontrol yang tidak valid.`,
+    );
+  }
+  if (value.split(/[\\/]/).includes("..")) {
+    throw new ResolveError(
+      "resolve.invalid_request",
+      `${label} tidak boleh mengandung traversal path ("..").`,
+    );
+  }
+}
+
 export function createBridge(): ResolveBridge {
   return {
     listProjects: () => invoke<string[]>({ op: "list_projects" }),
 
-    importMedia: (paths) => invoke<ImportedClip[]>({ op: "import_media", paths }),
+    importMedia: (paths) => {
+      for (const path of paths) assertSafePath(path, "path");
+      return invoke<ImportedClip[]>({ op: "import_media", paths });
+    },
 
     appendToTimeline: (clips) =>
       invoke<AppendedClip[]>({ op: "append_to_timeline", clips }),
 
-    applyLut: (lutPath, nodeIndex) =>
-      invoke<LutResult>({
+    applyLut: (lutPath, nodeIndex) => {
+      assertSafePath(lutPath, "lut_path");
+      return invoke<LutResult>({
         op: "apply_lut",
         lut_path: lutPath,
         node_index: nodeIndex,
-      }),
+      });
+    },
 
-    setRenderJob: (input) =>
-      invoke<RenderJobResult>({
+    setRenderJob: (input) => {
+      if (input.settings) {
+        for (const [key, value] of Object.entries(input.settings)) {
+          if (typeof value === "string" && /dir|path/i.test(key)) {
+            assertSafePath(value, key);
+          }
+        }
+      }
+      return invoke<RenderJobResult>({
         op: "set_render_job",
         format: input.format,
         codec: input.codec,
         settings: input.settings ?? {},
-      }),
+      });
+    },
 
     startRender: (jobIds) =>
       invoke<RenderStartResult>({ op: "start_render", job_ids: jobIds ?? [] }),

@@ -39,6 +39,7 @@
  * sebagai detik).
  */
 
+import { promises as fs } from "node:fs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -535,6 +536,92 @@ function cliTime(microseconds: number): string {
   return `${microseconds / 1000}ms`;
 }
 
+/**
+ * Tolak path yang bisa keluar dari direktori yang dimaksud (traversal) atau
+ * disalahartikan sebagai opsi CLI (diawali `-`). Spawn memakai array argumen,
+ * jadi tidak ada shell injection; risiko utama adalah path traversal.
+ */
+function assertSafePath(value: string, label: string): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new CapCutError("capcut.invalid_arguments", `${label} tidak boleh kosong.`);
+  }
+  if (/[\x00-\x1f]/.test(value)) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} mengandung karakter kontrol yang tidak valid.`,
+    );
+  }
+  if (value.split(/[\\/]/).includes("..")) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} tidak boleh mengandung traversal path ("..").`,
+    );
+  }
+  if (value.startsWith("-")) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      `${label} tidak boleh diawali "-".`,
+    );
+  }
+}
+
+/** Validasi nama draft baru (tidak boleh path/separator/traversal). */
+function assertSafeDraftName(value: string): void {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new CapCutError("capcut.invalid_arguments", "Nama draft tidak boleh kosong.");
+  }
+  if (/[\\/]/.test(value) || value.split(/[\\/]/).includes("..") || value === ".") {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      "Nama draft tidak boleh mengandung path, separator, atau traversal.",
+    );
+  }
+  if (value.startsWith("-") || /[\x00-\x1f]/.test(value)) {
+    throw new CapCutError(
+      "capcut.invalid_arguments",
+      "Nama draft mengandung karakter yang tidak valid.",
+    );
+  }
+}
+
+/**
+ * Snapshot `draft_content.json` ke `draft_content.json.bak` secara atomik
+ * (tulis ke file sementara lalu rename) sebelum mutasi. Tidak dilakukan bila
+ * file draft belum ada (mis. init). Kegagalan snapshot menggagalkan mutasi.
+ */
+async function snapshotDraft(draftPath: string): Promise<void> {
+  const target = draftPath.endsWith("draft_content.json")
+    ? draftPath
+    : resolve(draftPath, "draft_content.json");
+  let stat;
+  try {
+    stat = await fs.stat(target);
+  } catch {
+    return;
+  }
+  if (!stat.isFile()) return;
+
+  const backup = `${target}.bak`;
+  const temp = `${backup}.${process.pid}.${Date.now()}`;
+  try {
+    const data = await fs.readFile(target);
+    await fs.writeFile(temp, data);
+    await fs.rename(temp, backup);
+  } catch (error) {
+    try {
+      await fs.unlink(temp);
+    } catch {
+      // Abaikan kegagalan cleanup file sementara.
+    }
+    throw new CapCutError(
+      "capcut.internal_error",
+      `Gagal membuat snapshot draft (${target}): ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}
+
 export function createBridge(): CapCutBridge {
   /** Jalankan command setelah command lain untuk draft yang sama selesai. */
   const onDraft = <T>(draftPath: string, task: () => Promise<T>): Promise<T> =>
@@ -543,10 +630,15 @@ export function createBridge(): CapCutBridge {
   return {
     // `info` ikut diserialkan: membacanya saat command lain sedang menulis bisa
     // menghasilkan JSON separuh jadi.
-    getDraftInfo: (input) =>
-      onDraft(input.draft_path, () => run<DraftInfoResult>(["info", input.draft_path])),
+    getDraftInfo: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      return onDraft(input.draft_path, () =>
+        run<DraftInfoResult>(["info", input.draft_path]),
+      );
+    },
 
     initDraft: (input) => {
+      assertSafeDraftName(input.name);
       const args = ["init", input.name];
       if (input.width !== undefined || input.height !== undefined) {
         if (input.width === undefined || input.height === undefined) {
@@ -568,23 +660,34 @@ export function createBridge(): CapCutBridge {
     },
 
     addVideo: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.path, "media path");
       const args = ["add-video", input.draft_path, input.path, cliTime(input.start_us)];
       // 0 = pakai durasi file: positional dihilangkan agar CLI memprobe file.
       if (input.duration_us > 0) args.push(cliTime(input.duration_us));
       if (input.width !== undefined) args.push("--width", String(input.width));
       if (input.height !== undefined) args.push("--height", String(input.height));
       args.push("--track-name", input.track_name);
-      return onDraft(input.draft_path, () => run<AddClipResult>(args));
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<AddClipResult>(args);
+      });
     },
 
     addAudio: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.path, "media path");
       const args = ["add-audio", input.draft_path, input.path, cliTime(input.start_us)];
       if (input.duration_us > 0) args.push(cliTime(input.duration_us));
       args.push("--volume", String(input.volume), "--track-name", input.track_name);
-      return onDraft(input.draft_path, () => run<AddClipResult>(args));
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<AddClipResult>(args);
+      });
     },
 
     addText: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
       const args = [
         "add-text",
         input.draft_path,
@@ -601,35 +704,51 @@ export function createBridge(): CapCutBridge {
       if (input.x !== undefined) args.push("--x", String(input.x));
       if (input.y !== undefined) args.push("--y", String(input.y));
       args.push("--track-name", input.track_name);
-      return onDraft(input.draft_path, () => run<AddTextResult>(args));
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<AddTextResult>(args);
+      });
     },
 
     addTransition: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.segment_id, "segment_id");
       const args = ["transition", input.draft_path, input.segment_id, input.slug];
       if (input.duration_us !== undefined) {
         args.push("--duration", cliTime(input.duration_us));
       }
-      return onDraft(input.draft_path, () => run<AddTransitionResult>(args));
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<AddTransitionResult>(args);
+      });
     },
 
-    setSpeed: (input) =>
-      onDraft(input.draft_path, () =>
-        run<SetSpeedResult>([
+    setSpeed: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.segment_id, "segment_id");
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<SetSpeedResult>([
           "speed",
           input.draft_path,
           input.segment_id,
           String(input.multiplier),
-        ]),
-      ),
+        ]);
+      });
+    },
 
-    setVolume: (input) =>
-      onDraft(input.draft_path, () =>
-        run<SetVolumeResult>([
+    setVolume: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.segment_id, "segment_id");
+      return onDraft(input.draft_path, async () => {
+        await snapshotDraft(input.draft_path);
+        return run<SetVolumeResult>([
           "volume",
           input.draft_path,
           input.segment_id,
           String(input.volume),
-        ]),
-      ),
+        ]);
+      });
+    },
   };
 }
