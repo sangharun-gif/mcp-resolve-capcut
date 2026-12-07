@@ -143,7 +143,8 @@ test("bentuk output nyata CapCut cocok dengan outputSchema", { skip: capcutSkip 
       await t.test("capcut_init_draft", async (sub) => {
         const init = await call(sub, "capcut_init_draft", { name: CAPCUT_PROJECT });
         if (!init) return;
-        assert.match(init.draft_path, /draft_content\.json$/, "draft_path inisialisasi aneh");
+        assert.equal(typeof init.draft_path, "string", "draft_path inisialisasi aneh");
+        assert.match(init.file_path, /draft_content\.json$/, "file_path inisialisasi aneh");
         draftPath = init.draft_path;
       });
 
