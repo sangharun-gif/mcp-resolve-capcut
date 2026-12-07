@@ -16,15 +16,6 @@
     "node": ">=18.0.0"
   },
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/your-org/mcp-resolve-capcut.git",
-    "directory": "packages/resolve-server"
-  },
-  "bugs": {
-    "url": "https://github.com/your-org/mcp-resolve-capcut/issues"
-  },
-  "homepage": "https://github.com/your-org/mcp-resolve-capcut/tree/main/packages/resolve-server#readme",
   "keywords": [
     "mcp",
     "model-context-protocol",
