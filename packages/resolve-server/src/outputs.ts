@@ -65,3 +65,24 @@ export const startRenderOutput = {
   ok: z.boolean(),
   job_ids: z.array(z.string()),
 };
+
+export const getCurrentProjectOutput = {
+  name: z.string(),
+};
+
+const timelineSummary = z
+  .object({
+    index: z.number().int().min(1),
+    name: z.string(),
+  })
+  .passthrough();
+
+export const listTimelinesOutput = {
+  timelines: z.array(timelineSummary),
+  count: z.number().int().min(0),
+};
+
+export const setCurrentTimelineOutput = {
+  ok: z.boolean(),
+  name: z.string(),
+};

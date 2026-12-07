@@ -330,6 +330,76 @@ def _start_render(request):
     return {"ok": bool(ok), "job_ids": job_ids}
 
 
+def _get_current_project(request):
+    project = _project()
+    name = project.GetName()
+    return {"name": str(name) if name is not None else ""}
+
+
+def _list_timelines(request):
+    project = _project()
+    count = int(project.GetTimelineCount() or 0)
+    timelines = []
+    for index in range(1, count + 1):
+        timeline = project.GetTimelineByIndex(index)
+        if timeline is None:
+            continue
+        name = timeline.GetName()
+        timelines.append(
+            {
+                "index": index,
+                "name": str(name) if name is not None else "",
+            }
+        )
+    return {"timelines": timelines, "count": len(timelines)}
+
+
+def _set_current_timeline(request):
+    project = _project()
+    index = request.get("index")
+    name = request.get("name")
+
+    timeline = None
+    if index is not None:
+        try:
+            timeline = project.GetTimelineByIndex(int(index))
+        except (TypeError, ValueError):
+            raise BridgeError(
+                "index timeline harus berupa angka.",
+                "resolve.invalid_request",
+            )
+    elif name:
+        count = int(project.GetTimelineCount() or 0)
+        for i in range(1, count + 1):
+            candidate = project.GetTimelineByIndex(i)
+            if candidate is not None and str(candidate.GetName()) == str(name):
+                timeline = candidate
+                break
+    else:
+        raise BridgeError(
+            "index atau name wajib diisi.",
+            "resolve.invalid_request",
+        )
+
+    if timeline is None:
+        raise BridgeError(
+            "Timeline tidak ditemukan di project aktif.",
+            "resolve.timeline_not_found",
+        )
+
+    if not project.SetCurrentTimeline(timeline):
+        raise BridgeError(
+            "SetCurrentTimeline ditolak Resolve.",
+            "resolve.set_timeline_failed",
+        )
+
+    result_name = timeline.GetName()
+    return {
+        "ok": True,
+        "name": str(result_name) if result_name is not None else "",
+    }
+
+
 OPERATIONS = {
     "list_projects": _list_projects,
     "import_media": _import_media,
@@ -337,6 +407,9 @@ OPERATIONS = {
     "apply_lut": _apply_lut,
     "set_render_job": _set_render_job,
     "start_render": _start_render,
+    "get_current_project": _get_current_project,
+    "list_timelines": _list_timelines,
+    "set_current_timeline": _set_current_timeline,
 }
 
 

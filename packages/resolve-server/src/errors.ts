@@ -21,6 +21,8 @@ export const RESOLVE_ERROR_CODES = [
   "resolve.not_running",
   "resolve.project_not_open",
   "resolve.timeline_missing",
+  "resolve.timeline_not_found",
+  "resolve.set_timeline_failed",
   "resolve.playhead_clip_missing",
   "resolve.node_graph_missing",
   // Isi project.

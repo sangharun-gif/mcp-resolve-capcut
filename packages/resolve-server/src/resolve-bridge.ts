@@ -70,6 +70,15 @@ export interface ResolveBridge {
 
   /** StartRendering(jobIds) -> bool */
   startRender(jobIds?: string[]): Promise<RenderStartResult>;
+
+  /** Project.GetName() -> str */
+  getCurrentProject(): Promise<CurrentProjectResult>;
+
+  /** Project.GetTimelineCount() + GetTimelineByIndex() -> list */
+  listTimelines(): Promise<ListTimelinesResult>;
+
+  /** Project.SetCurrentTimeline(timeline) -> bool */
+  setCurrentTimeline(input: SetCurrentTimelineInput): Promise<SetCurrentTimelineResult>;
 }
 
 export interface ImportedClip {
@@ -131,6 +140,30 @@ export interface RenderJobResult {
 export interface RenderStartResult {
   ok: boolean;
   job_ids: string[];
+}
+
+export interface CurrentProjectResult {
+  name: string;
+}
+
+export interface TimelineSummary {
+  index: number;
+  name: string;
+}
+
+export interface ListTimelinesResult {
+  timelines: TimelineSummary[];
+  count: number;
+}
+
+export interface SetCurrentTimelineInput {
+  index?: number;
+  name?: string;
+}
+
+export interface SetCurrentTimelineResult {
+  ok: boolean;
+  name: string;
 }
 
 type BridgeRequest = Record<string, unknown>;
@@ -347,5 +380,17 @@ export function createBridge(): ResolveBridge {
 
     startRender: (jobIds) =>
       invoke<RenderStartResult>({ op: "start_render", job_ids: jobIds ?? [] }),
+
+    getCurrentProject: () =>
+      invoke<CurrentProjectResult>({ op: "get_current_project" }),
+
+    listTimelines: () => invoke<ListTimelinesResult>({ op: "list_timelines" }),
+
+    setCurrentTimeline: (input) =>
+      invoke<SetCurrentTimelineResult>({
+        op: "set_current_timeline",
+        ...(input.index !== undefined ? { index: input.index } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+      }),
   };
 }

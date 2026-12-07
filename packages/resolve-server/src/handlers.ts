@@ -1,7 +1,10 @@
 import type {
   AppendToTimelineInput,
   ApplyLutInput,
+  GetCurrentProjectInput,
   ImportMediaInput,
+  ListTimelinesInput,
+  SetCurrentTimelineInput,
   SetRenderJobInput,
   StartRenderInput,
 } from "./schemas.js";
@@ -43,6 +46,18 @@ export function createHandlers(bridge: ResolveBridge) {
 
     async resolveStartRender(input: StartRenderInput) {
       return bridge.startRender(input.job_ids);
+    },
+
+    async resolveGetCurrentProject(_input: GetCurrentProjectInput) {
+      return bridge.getCurrentProject();
+    },
+
+    async resolveListTimelines(_input: ListTimelinesInput) {
+      return bridge.listTimelines();
+    },
+
+    async resolveSetCurrentTimeline(input: SetCurrentTimelineInput) {
+      return bridge.setCurrentTimeline(input);
     },
   };
 }

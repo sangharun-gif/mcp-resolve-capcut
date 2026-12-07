@@ -13,15 +13,21 @@ import { createHandlers } from "./handlers.js";
 import {
   appendToTimelineOutput,
   applyLutOutput,
+  getCurrentProjectOutput,
   importMediaOutput,
   listProjectsOutput,
+  listTimelinesOutput,
+  setCurrentTimelineOutput,
   setRenderJobOutput,
   startRenderOutput,
 } from "./outputs.js";
 import {
   appendToTimelineInput,
   applyLutInput,
+  getCurrentProjectInput,
   importMediaInput,
+  listTimelinesInput,
+  setCurrentTimelineInput,
   setRenderJobInput,
   startRenderInput,
 } from "./schemas.js";
@@ -223,6 +229,81 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  "resolve_get_current_project",
+  {
+    title: "Get current project",
+    description:
+      "Mengembalikan nama project yang sedang terbuka. " +
+      "Membungkus ProjectManager.GetCurrentProject().GetName().",
+    inputSchema: getCurrentProjectInput,
+    outputSchema: getCurrentProjectOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      return reply(await handlers.resolveGetCurrentProject({}));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_list_timelines",
+  {
+    title: "List timelines in current project",
+    description:
+      "Mengembalikan daftar timeline (index 1-based + nama) di project aktif. " +
+      "Membungkus Project.GetTimelineCount() + GetTimelineByIndex().",
+    inputSchema: listTimelinesInput,
+    outputSchema: listTimelinesOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      return reply(await handlers.resolveListTimelines({}));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_set_current_timeline",
+  {
+    title: "Set current timeline",
+    description:
+      "Menjadikan timeline (berdasarkan index 1-based atau nama) sebagai timeline " +
+      "aktif. Membungkus Project.SetCurrentTimeline().",
+    inputSchema: setCurrentTimelineInput,
+    outputSchema: setCurrentTimelineOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveSetCurrentTimeline(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 6 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 9 tool terdaftar");

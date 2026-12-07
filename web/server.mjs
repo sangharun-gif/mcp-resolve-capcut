@@ -203,6 +203,12 @@ const fieldSpecs = {
       settings: { type: "object", required: false },
     },
     resolveStartRender: { job_ids: { type: "stringArray", required: false } },
+    resolveGetCurrentProject: {},
+    resolveListTimelines: {},
+    resolveSetCurrentTimeline: {
+      index: { type: "number", required: false },
+      name: { type: "string", required: false },
+    },
   },
   capcut: {
     capcutGetDraftInfo: { draft_path: { type: "string", required: true } },

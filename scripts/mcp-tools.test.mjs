@@ -48,7 +48,12 @@ process.stdout.write(JSON.stringify({
 const SEG = "segment-1";
 
 /** Tool baca: satu-satunya yang boleh `readOnlyHint: true`. */
-const READ_ONLY_TOOLS = new Set(["capcut_get_draft_info", "resolve_list_projects"]);
+const READ_ONLY_TOOLS = new Set([
+  "capcut_get_draft_info",
+  "resolve_list_projects",
+  "resolve_get_current_project",
+  "resolve_list_timelines",
+]);
 
 test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-tools-"));
@@ -59,7 +64,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
     { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 8 },
-    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 6 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 9 },
   ];
 
   try {

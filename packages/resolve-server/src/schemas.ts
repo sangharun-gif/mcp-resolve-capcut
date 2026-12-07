@@ -113,3 +113,28 @@ export type AppendToTimelineInput = z.infer<z.ZodObject<typeof appendToTimelineI
 export type ApplyLutInput = z.infer<z.ZodObject<typeof applyLutInput>>;
 export type SetRenderJobInput = z.infer<z.ZodObject<typeof setRenderJobInput>>;
 export type StartRenderInput = z.infer<z.ZodObject<typeof startRenderInput>>;
+
+/** resolve_get_current_project — ProjectManager.GetCurrentProject() -> Project */
+export const getCurrentProjectInput = {};
+
+/** resolve_list_timelines — Project.GetTimelineCount() + GetTimelineByIndex() */
+export const listTimelinesInput = {};
+
+/** resolve_set_current_timeline — Project.SetCurrentTimeline(timeline) */
+export const setCurrentTimelineInput = {
+  index: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Nomor timeline, 1-based (Project.GetTimelineByIndex)."),
+  name: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Nama timeline (dicocokkan persis)."),
+};
+
+export type GetCurrentProjectInput = Record<string, never>;
+export type ListTimelinesInput = Record<string, never>;
+export type SetCurrentTimelineInput = z.infer<z.ZodObject<typeof setCurrentTimelineInput>>;

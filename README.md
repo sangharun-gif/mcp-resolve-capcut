@@ -131,6 +131,9 @@ dijalankan otomatis oleh harness ini.
 | `resolve_apply_lut` | `lut_path`, `node_index` (default 1) | `{ ok, lut_path, node_index, clip_name }` |
 | `resolve_set_render_job` | `format`, `codec`, `settings?` | `{ ok, job_id, format, codec, settings }` |
 | `resolve_start_render` | `job_ids?: string[]` | `{ ok, job_ids }` |
+| `resolve_get_current_project` | – | `{ name }` |
+| `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
+| `resolve_set_current_timeline` | `index?`, `name?` | `{ ok, name }` |
 
 Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 `ProjectManager.GetProjectListInCurrentFolder()`, `MediaPool.ImportMedia(items)`,
