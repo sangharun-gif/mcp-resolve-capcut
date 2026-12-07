@@ -96,6 +96,19 @@ const capcutHandlers = createCapCutHandlers(createCapCutBridge());
 
 const csrfToken = crypto.randomBytes(32).toString("hex");
 const inFlight = new Set();
+const COMMAND_TIMEOUT_MS = 30000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error("Perintah melebihi batas waktu.");
+      error.code = "request_timeout";
+      reject(error);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 function csrfTokensEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
@@ -273,6 +286,21 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.url === "/api/resolve-status" && req.method === "GET") {
+      const suppliedToken = req.headers["x-csrf-token"];
+      if (!csrfTokensEqual(suppliedToken, csrfToken)) {
+        sendJson(res, 403, { ok: false, error: "Token CSRF tidak valid atau tidak ada." });
+        return;
+      }
+      try {
+        await withTimeout(resolveHandlers.resolveListProjects({}), COMMAND_TIMEOUT_MS);
+        sendJson(res, 200, { ok: true });
+      } catch {
+        sendJson(res, 200, { ok: false });
+      }
+      return;
+    }
+
     if (req.url === "/api/run" && req.method === "POST") {
       const suppliedToken = req.headers["x-csrf-token"];
       if (!csrfTokensEqual(suppliedToken, csrfToken)) {
@@ -306,14 +334,16 @@ const server = http.createServer(async (req, res) => {
       const handlers = target === "resolve" ? resolveHandlers : capcutHandlers;
       inFlight.add(target);
       try {
-        const result = await handlers[command](args);
+        const result = await withTimeout(handlers[command](args), COMMAND_TIMEOUT_MS);
         sendJson(res, 200, { ok: true, result });
       } catch (error) {
         const status =
-          typeof error?.code === "string" &&
-          (error.code.endsWith("invalid_arguments") || error.code.endsWith("invalid_request"))
-            ? 400
-            : 500;
+          error?.code === "request_timeout"
+            ? 504
+            : typeof error?.code === "string" &&
+              (error.code.endsWith("invalid_arguments") || error.code.endsWith("invalid_request"))
+              ? 400
+              : 500;
         sendJson(res, status, {
           ok: false,
           error: error?.message || String(error),

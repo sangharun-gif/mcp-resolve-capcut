@@ -235,27 +235,24 @@
       return args;
     }
 
-    async function refreshStatus(health) {
+    function refreshStatus(health) {
       const capcut = health.capcutCli ? "CLI terdeteksi" : "CLI tidak terdeteksi";
       programStatusEl.textContent = `Resolve: mengecek… | CapCut: ${capcut}`;
       const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 5000);
-      try {
-        const resp = await fetch("/api/run", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify({ server: "resolve", command: "resolveListProjects", args: {} }),
-          signal: controller.signal
-        });
-        const data = await resp.json();
-        const resolveStatus = data.ok ? "siap" : "tidak tersedia";
-        programStatusEl.textContent = `Resolve: ${resolveStatus} | CapCut: ${capcut}`;
-      } catch {
-        programStatusEl.textContent = `Resolve: tidak tersedia | CapCut: ${capcut}`;
-      } finally {
-        clearTimeout(timer);
-      }
+      fetch("/api/resolve-status", {
+        headers: { "X-CSRF-Token": csrfToken },
+        signal: controller.signal
+      })
+        .then(r => r.json())
+        .then(data => {
+          programStatusEl.textContent = `Resolve: ${data.ok ? "siap" : "tidak tersedia"} | CapCut: ${capcut}`;
+        })
+        .catch(() => {
+          programStatusEl.textContent = `Resolve: tidak tersedia | CapCut: ${capcut}`;
+        })
+        .finally(() => clearTimeout(timer));
     }
 
     programEl.addEventListener("change", renderCommands);
