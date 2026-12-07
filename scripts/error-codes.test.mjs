@@ -124,6 +124,10 @@ test("error tool membawa kode stabil", { skip: skipOnWindows }, async (t) => {
     "bridge-garbage.mjs",
     fakeBridge({ stdout: "bukan json" }),
   );
+  const bridgeOutputMismatch = await script(
+    "bridge-output-mismatch.mjs",
+    fakeBridge({ stdout: JSON.stringify({ projects: 123 }) }),
+  );
 
   const capcut = (env, run) =>
     withServer({ scriptPath: capcutServerPath, env, run });
@@ -239,6 +243,32 @@ test("error tool membawa kode stabil", { skip: skipOnWindows }, async (t) => {
         (session) => resolveTool(session, {}),
       );
       expectError(result, "resolve.output_invalid");
+    });
+
+    await t.test("tool.invalid_arguments dari validasi skema SDK (Resolve)", async () => {
+      const result = await resolve(
+        { RESOLVE_PYTHON: process.execPath, RESOLVE_BRIDGE_SCRIPT: bridgeCrashed },
+        (session) => callTool(session, 2, "resolve_import_media", {}),
+      );
+      expectError(result, "tool.invalid_arguments", { hint: true });
+      assert.match(result.structuredContent.message, /paths/);
+    });
+
+    await t.test("tool.not_found (Resolve)", async () => {
+      const result = await resolve(
+        { RESOLVE_PYTHON: process.execPath, RESOLVE_BRIDGE_SCRIPT: bridgeCrashed },
+        (session) => callTool(session, 2, "resolve_tidak_ada", {}),
+      );
+      expectError(result, "tool.not_found");
+    });
+
+    await t.test("tool.output_mismatch dari validasi output SDK (Resolve)", async () => {
+      const result = await resolve(
+        { RESOLVE_PYTHON: process.execPath, RESOLVE_BRIDGE_SCRIPT: bridgeOutputMismatch },
+        (session) => callTool(session, 2, "resolve_list_projects", {}),
+      );
+      expectError(result, "tool.output_mismatch", { hint: true });
+      assert.match(result.structuredContent.message, /Output validation error/);
     });
   } finally {
     await rm(dir, { recursive: true, force: true });
