@@ -93,7 +93,7 @@ const { createHandlers: createCapCutHandlers } = await import(
 const resolveHandlers = createResolveHandlers(createResolveBridge());
 const capcutHandlers = createCapCutHandlers(createCapCutBridge());
 
-const port = Number(process.env.PORT) > 0 ? Number(process.env.PORT) : 3000;
+const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 const host = process.env.HOST || "127.0.0.1";
 
 function sendJson(res, status, value) {
@@ -285,5 +285,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.error(`[web-ui] http://${host}:${port}`);
+  const actualPort = server.address()?.port ?? port;
+  console.error(`[web-ui] http://${host}:${actualPort}`);
 });
