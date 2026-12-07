@@ -95,6 +95,7 @@ const resolveHandlers = createResolveHandlers(createResolveBridge());
 const capcutHandlers = createCapCutHandlers(createCapCutBridge());
 
 const csrfToken = crypto.randomBytes(32).toString("hex");
+const inFlight = new Set();
 
 function csrfTokensEqual(left, right) {
   if (typeof left !== "string" || typeof right !== "string") return false;
@@ -103,8 +104,27 @@ function csrfTokensEqual(left, right) {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+const requestedHost = process.env.HOST;
+const host = "127.0.0.1";
+if (requestedHost && requestedHost !== host && requestedHost !== "localhost") {
+  console.error(`[web-ui] HOST harus loopback. Mengabaikan nilai: ${requestedHost}`);
+}
+
+function resolveCapcutCli() {
+  if (process.env.CAPCUT_CLI) return process.env.CAPCUT_CLI;
+  const delimiter = process.platform === "win32" ? ";" : ":";
+  for (const directory of (process.env.PATH || "").split(delimiter)) {
+    const candidate = join(directory, process.platform === "win32" ? "capcut.exe" : "capcut");
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Tidak ada di direktori ini.
+    }
+  }
+  return null;
+}
+
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
-const host = process.env.HOST || "127.0.0.1";
 
 function sendJson(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
@@ -247,6 +267,7 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         resolve: Object.keys(resolveHandlers),
         capcut: Object.keys(capcutHandlers),
+        capcutCli: Boolean(resolveCapcutCli()),
         csrfToken,
       });
       return;
@@ -278,7 +299,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { ok: false, error: error.message });
         return;
       }
+      if (inFlight.has(target)) {
+        sendJson(res, 409, { ok: false, error: "Perintah lain sedang berjalan. Coba lagi." });
+        return;
+      }
       const handlers = target === "resolve" ? resolveHandlers : capcutHandlers;
+      inFlight.add(target);
       try {
         const result = await handlers[command](args);
         sendJson(res, 200, { ok: true, result });
@@ -293,6 +319,8 @@ const server = http.createServer(async (req, res) => {
           error: error?.message || String(error),
           code: error?.code,
         });
+      } finally {
+        inFlight.delete(target);
       }
       return;
     }
@@ -305,6 +333,15 @@ const server = http.createServer(async (req, res) => {
       code: error?.code,
     });
   }
+});
+
+server.on("error", (error) => {
+  if (error?.code === "EADDRINUSE") {
+    console.error(`[web-ui] Port ${port} sudah dipakai. Jalankan dengan PORT lain.`);
+  } else {
+    console.error("[web-ui] Gagal menjalankan server:", error?.message || error);
+  }
+  process.exit(1);
 });
 
 server.listen(port, host, () => {

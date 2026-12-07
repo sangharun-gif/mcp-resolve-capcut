@@ -43,6 +43,7 @@
           <select id="command"></select>
         </div>
       </div>
+      <div id="programStatus" class="status"></div>
       <div id="fields"></div>
       <button id="run" style="margin-top:16px">Jalankan</button>
       <div id="status" class="status"></div>
@@ -140,6 +141,7 @@
     const runBtn = document.getElementById("run");
     const statusEl = document.getElementById("status");
     const resultEl = document.getElementById("result");
+    const programStatusEl = document.getElementById("programStatus");
 
     function renderCommands() {
       const prog = programEl.value;
@@ -233,9 +235,33 @@
       return args;
     }
 
+    async function refreshStatus(health) {
+      const capcut = health.capcutCli ? "CLI terdeteksi" : "CLI tidak terdeteksi";
+      programStatusEl.textContent = `Resolve: mengecek… | CapCut: ${capcut}`;
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ server: "resolve", command: "resolveListProjects", args: {} }),
+          signal: controller.signal
+        });
+        const data = await resp.json();
+        const resolveStatus = data.ok ? "siap" : "tidak tersedia";
+        programStatusEl.textContent = `Resolve: ${resolveStatus} | CapCut: ${capcut}`;
+      } catch {
+        programStatusEl.textContent = `Resolve: tidak tersedia | CapCut: ${capcut}`;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     programEl.addEventListener("change", renderCommands);
     commandEl.addEventListener("change", renderFields);
     renderCommands();
+    fetch("/api/health").then(r => r.json()).then(refreshStatus).catch(() => {});
 
     runBtn.addEventListener("click", async () => {
       const prog = programEl.value;
