@@ -110,7 +110,7 @@
           { name: "duration", label: "Durasi (detik)", type: "number", seconds: true, required: true },
           { name: "font_size", label: "Ukuran font", type: "number", default: 8 },
           { name: "color", label: "Warna (#RRGGBB)", type: "text", default: "#FFFFFF" },
-          { name: "alignment", label: "Perataan", type: "select", options: [0,1,2], default: 1 },
+          { name: "alignment", label: "Perataan", type: "select", options: [0,1,2], default: 1, numeric: true },
           { name: "x", label: "X (opsional)", type: "number" },
           { name: "y", label: "Y (opsional)", type: "number" },
           { name: "track_name", label: "Nama track", type: "text", default: "text" }
@@ -192,6 +192,9 @@
       for (const f of cmd.fields) {
         const el = document.getElementById(f.name);
         let value = el.value;
+        if (f.numeric && value !== "") {
+          value = Number(value);
+        }
         if (f.type === "number") {
           if (value === "") {
             if (f.required) throw new Error(f.label + " wajib diisi.");
