@@ -8,3 +8,6 @@ dist/
 
 # Penanda project milik aplikasi, bukan bagian repo
 .freebuff/
+
+# Config MCP khusus pengguna (path lokal)
+mcp-config.json
