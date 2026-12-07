@@ -5,7 +5,8 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "bin": {
     "capcut-mcp": "dist/index.js"
@@ -14,6 +15,21 @@
     "node": ">=18.0.0"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-org/mcp-resolve-capcut.git",
+    "directory": "packages/capcut-server"
+  },
+  "bugs": {
+    "url": "https://github.com/your-org/mcp-resolve-capcut/issues"
+  },
+  "homepage": "https://github.com/your-org/mcp-resolve-capcut/tree/main/packages/capcut-server#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "capcut",
+    "video-editing"
+  ],
   "publishConfig": {
     "access": "public"
   },
