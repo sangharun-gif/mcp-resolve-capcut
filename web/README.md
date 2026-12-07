@@ -24,4 +24,4 @@ http://127.0.0.1:3000
 - Server hanya bind ke `127.0.0.1` (lokal, tidak publik).
 - Untuk CapCut, pastikan `CAPCUT_CLI` tersedia atau set env saat menjalankan.
 - Untuk Resolve, DaVinci Resolve harus berjalan.
-- Jika `PORT` tidak diset atau `0`, server memakai port 3000.
+- Jika `PORT` tidak diset, server memakai port 3000. `PORT=0` berarti port acak.
