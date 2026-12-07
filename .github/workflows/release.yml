@@ -40,13 +40,8 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Publish resolve server
-        run: npm publish -w @mcp/resolve-server
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-      - name: Publish capcut server
-        run: npm publish -w @mcp/capcut-server
+      - name: Publish packages
+        run: npm publish --workspaces
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
