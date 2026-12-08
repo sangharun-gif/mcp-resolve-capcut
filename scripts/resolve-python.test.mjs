@@ -55,19 +55,40 @@ class TimelineItem:
     def GetName(self):
         return self._name
 
-    def GetStart(self, subframe_precision):
+    def GetStart(self, subframe_precision=False):
         _log("TimelineItem.GetStart", subframe_precision)
-        return 0
+        return getattr(self, "_start", 0)
 
-    def GetEnd(self, subframe_precision):
+    def GetEnd(self, subframe_precision=False):
         _log("TimelineItem.GetEnd", subframe_precision)
-        return 48
+        return getattr(self, "_end", 48)
+
+    def GetDuration(self, subframe_precision=False):
+        _log("TimelineItem.GetDuration", subframe_precision)
+        return getattr(self, "_end", 48) - getattr(self, "_start", 0)
 
     def GetTrackTypeAndIndex(self):
         return ("video", 1)
 
+    def GetMediaPoolItem(self):
+        return MediaPoolItem(self._media_pool_item_id, self._name, "/tmp/clip.mp4")
+
+    def GetProperty(self, prop):
+        _log("TimelineItem.GetProperty", prop)
+        if prop == "Enabled":
+            return True
+        return None
+
     def GetNodeGraph(self):
         return Graph()
+
+    def SetStart(self, frame):
+        _log("TimelineItem.SetStart", frame)
+        self._start = frame
+
+    def SetEnd(self, frame):
+        _log("TimelineItem.SetEnd", frame)
+        self._end = frame
 
 
 class MediaPoolItem:
@@ -146,6 +167,32 @@ class Timeline:
     def GetName(self):
         return self._name
 
+    if os.environ.get("RESOLVE_TEST_NO_INSPECT") != "1":
+        def GetTrackCount(self, track_type):
+            _log("Timeline.GetTrackCount", track_type)
+            if track_type == "video":
+                return 1
+            return 0
+
+        def GetItemsInTrack(self, track_type, track_index):
+            _log("Timeline.GetItemsInTrack", track_type, track_index)
+            if track_type == "video" and track_index == 1:
+                return [TimelineItem("Clip A", "mp-1")]
+            return []
+
+
+    def MoveClips(self, items, track_index, record_frame):
+        _log("Timeline.MoveClips", [i.GetUniqueId() for i in items], track_index, record_frame)
+        return True
+
+    def SplitClip(self, item, frame):
+        _log("Timeline.SplitClip", item.GetUniqueId(), frame)
+        return TimelineItem("Clip A split", "mp-1")
+
+    def DeleteClips(self, items):
+        _log("Timeline.DeleteClips", [i.GetUniqueId() for i in items])
+        return True
+
     def GetCurrentVideoItem(self):
         if os.environ.get("RESOLVE_TEST_NO_CLIP") == "1":
             return None
@@ -216,6 +263,15 @@ class Project:
             "TimeTakenToRenderInMs": 1234,
             "Error": None,
         }
+
+    def StopRendering(self):
+        _log("Project.StopRendering")
+        mode = os.environ.get("RESOLVE_TEST_STOP_RENDERING", "true")
+        if mode == "false":
+            return False
+        if mode == "raise":
+            raise RuntimeError("StopRendering gagal")
+        return True
 
 
 class ProjectManager:
@@ -606,6 +662,23 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       assert.match(run.error(), /ditolak/);
     });
 
+    await t.test("delete_timeline_item memanggil DeleteClips", async () => {
+      const run = await runBridge({ op: "delete_timeline_item", item_id: "tl-mp-1" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.json().ok, true);
+      const call = run.calls.find((entry) => entry.call === "Timeline.DeleteClips");
+      assert.ok(call);
+      assert.deepEqual(call.args, [["tl-mp-1"]]);
+    });
+
+    await t.test("delete_timeline_item dry_run tidak memanggil DeleteClips", async () => {
+      const run = await runBridge({ op: "delete_timeline_item", item_id: "tl-mp-1", dry_run: true });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.json().dry_run, true);
+      const call = run.calls.find((entry) => entry.call === "Timeline.DeleteClips");
+      assert.equal(call, undefined);
+    });
+
     await t.test("get_render_status memanggil GetRenderJobStatus", async () => {
       const run = await runBridge({ op: "get_render_status", job_ids: ["job-1"] });
       assert.equal(run.status, 0, run.stderr);
@@ -666,6 +739,76 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       assert.equal(payload.count, 2);
       assert.equal(payload.jobs[0].status, "Complete");
       assert.deepEqual(payload.errors, [{ job_id: "missing", error: "Job not found" }]);
+    });
+
+    await t.test("cancel_render mengembalikan stopped dari StopRendering", async () => {
+      const started = await runBridge({ op: "cancel_render" });
+      assert.equal(started.status, 0, started.stderr);
+      assert.equal(started.json().stopped, true);
+      const call = started.calls.find((entry) => entry.call === "Project.StopRendering");
+      assert.ok(call);
+
+      const rejected = await runBridge(
+        { op: "cancel_render" },
+        { RESOLVE_TEST_STOP_RENDERING: "false" },
+      );
+      assert.equal(rejected.status, 0, rejected.stderr);
+      assert.equal(rejected.json().stopped, false);
+    });
+
+    await t.test("cancel_render gagal memakai kode render_failed", async () => {
+      const run = await runBridge(
+        { op: "cancel_render" },
+        { RESOLVE_TEST_STOP_RENDERING: "raise" },
+      );
+      assert.notEqual(run.status, 0);
+      assert.equal(JSON.parse(run.stderr).code, "resolve.render_failed");
+    });
+
+    await t.test("list_timeline_items mengembalikan item", async () => {
+      const run = await runBridge({ op: "list_timeline_items" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.json().count, 1);
+      assert.equal(run.json().items[0].item_id, "tl-mp-1");
+      const call = run.calls.find((entry) => entry.call === "Timeline.GetItemsInTrack");
+      assert.ok(call);
+    });
+
+    await t.test("list_timeline_items filter track_type", async () => {
+      const run = await runBridge({ op: "list_timeline_items", track_type: "video", track_index: 1 });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.json().count, 1);
+    });
+
+    await t.test("get_timeline_item mengembalikan detail", async () => {
+      const run = await runBridge({ op: "get_timeline_item", item_id: "tl-mp-1" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.equal(run.json().item.item_id, "tl-mp-1");
+      assert.equal(run.json().item.name, "Clip A");
+    });
+
+    await t.test("get_timeline_item item tak ditemukan memberi error", async () => {
+      const run = await runBridge({ op: "get_timeline_item", item_id: "missing" });
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /tidak ditemukan/i);
+    });
+
+    await t.test("list_timeline_items API tidak tersedia memberi unsupported_api", async () => {
+      const run = await runBridge({ op: "list_timeline_items" }, { RESOLVE_TEST_NO_INSPECT: "1" });
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, /unsupported_api|tidak mendukung/i);
+    });
+
+    await t.test("get_timeline_item API tidak tersedia memberi unsupported_api", async () => {
+      const run = await runBridge({ op: "get_timeline_item", item_id: "tl-mp-1" }, { RESOLVE_TEST_NO_INSPECT: "1" });
+      assert.equal(run.status, 1);
+      assert.match(run.stderr, /unsupported_api|tidak mendukung/i);
+    });
+
+    await t.test("delete_timeline_item item tak ditemukan memberi error", async () => {
+      const run = await runBridge({ op: "delete_timeline_item", item_id: "missing" });
+      assert.equal(run.status, 1);
+      assert.match(run.error(), /tidak ditemukan/i);
     });
 
     await t.test("Resolve tidak berjalan memberi error jelas", async () => {

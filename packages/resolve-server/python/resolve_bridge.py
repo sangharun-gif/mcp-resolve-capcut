@@ -447,6 +447,81 @@ def _set_current_timeline(request):
     }
 
 
+def _timeline_items(timeline):
+    items = []
+    for track_type in ("video", "audio", "subtitle"):
+        try:
+            count = int(timeline.GetTrackCount(track_type) or 0)
+        except Exception:
+            count = 0
+        for index in range(1, count + 1):
+            try:
+                track_items = timeline.GetItemsInTrack(track_type, index) or []
+            except Exception:
+                track_items = []
+            if isinstance(track_items, dict):
+                track_items = list(track_items.values())
+            for item in track_items:
+                items.append(item)
+    return items
+
+
+def _find_timeline_item(timeline, item_id):
+    for item in _timeline_items(timeline):
+        try:
+            if str(item.GetUniqueId()) == str(item_id):
+                return item
+        except Exception:
+            continue
+    return None
+
+
+def _delete_timeline_item(request):
+    item_id = str(request.get("item_id") or "")
+    if not item_id:
+        raise BridgeError("item_id tidak boleh kosong.", "resolve.invalid_request")
+    dry_run = bool(request.get("dry_run") or False)
+
+    project = _project()
+    timeline = project.GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.", "resolve.timeline_missing")
+
+    item = _find_timeline_item(timeline, item_id)
+    if item is None:
+        raise BridgeError(
+            "TimelineItem %r tidak ditemukan di timeline aktif." % item_id,
+            "resolve.timeline_item_not_found",
+        )
+
+    if dry_run:
+        return {"ok": True, "item_id": item_id, "dry_run": True}
+
+    if not hasattr(timeline, "DeleteClips"):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung Timeline.DeleteClips().",
+            "resolve.unsupported_api",
+        )
+
+    try:
+        ok = timeline.DeleteClips([item])
+    except Exception as exc:
+        raise BridgeError("Delete gagal: %s" % exc, "resolve.edit_failed")
+    if ok is False:
+        raise BridgeError("DeleteClips ditolak Resolve.", "resolve.edit_failed")
+
+    return {
+        "ok": True,
+        "item_id": item_id,
+        "snapshot": {
+            "project": str(project.GetName() if hasattr(project, "GetName") else ""),
+            "timestamp": __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            ).isoformat(),
+        },
+    }
+
+
 def _get_render_status(request):
     project = _project()
     if not hasattr(project, "GetRenderJobStatus"):
@@ -506,6 +581,138 @@ def _get_render_status(request):
             jobs.append({"job_id": str(jid), "status": str(result)})
 
     return {"ok": not errors, "jobs": jobs, "count": len(jobs), "errors": errors}
+
+
+def _cancel_render(request):
+    project = _project()
+    if not hasattr(project, "StopRendering"):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung Project.StopRendering().",
+            "resolve.unsupported_api",
+        )
+    try:
+        stopped = project.StopRendering()
+    except Exception as exc:
+        raise BridgeError("StopRendering gagal: %s" % exc, "resolve.render_failed")
+    return {"ok": True, "stopped": bool(stopped)}
+
+
+def _item_summary(item, track_type, track_index):
+    summary = {
+        "item_id": str(item.GetUniqueId() if hasattr(item, "GetUniqueId") else ""),
+        "name": str(item.GetName() if hasattr(item, "GetName") else ""),
+        "track_type": track_type,
+        "track_index": int(track_index),
+        "start_frame": int(item.GetStart() if hasattr(item, "GetStart") else 0),
+        "end_frame": int(item.GetEnd() if hasattr(item, "GetEnd") else 0),
+        "duration": int(item.GetDuration() if hasattr(item, "GetDuration") else 0),
+    }
+    try:
+        mpi = item.GetMediaPoolItem()
+        if mpi is not None and hasattr(mpi, "GetUniqueId"):
+            summary["media_pool_item_id"] = str(mpi.GetUniqueId())
+    except Exception:
+        pass
+    try:
+        enabled = item.GetProperty("Enabled")
+        if isinstance(enabled, bool):
+            summary["enabled"] = enabled
+        elif isinstance(enabled, str):
+            summary["enabled"] = enabled.lower() in ("true", "1", "yes")
+    except Exception:
+        pass
+    return summary
+
+
+def _list_timeline_items(request):
+    project = _project()
+    timeline = project.GetCurrentTimeline() if hasattr(project, "GetCurrentTimeline") else None
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.", "resolve.timeline_missing")
+    if not (hasattr(timeline, "GetTrackCount") and hasattr(timeline, "GetItemsInTrack")):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung Timeline.GetTrackCount/GetItemsInTrack().",
+            "resolve.unsupported_api",
+        )
+
+    track_type = str(request.get("track_type") or "all").lower()
+    track_index = request.get("track_index")
+    if track_type == "all":
+        types = ["video", "audio", "subtitle"]
+    else:
+        types = [track_type]
+
+    items = []
+    for t in types:
+        try:
+            count = int(timeline.GetTrackCount(t) or 0)
+        except Exception:
+            count = 0
+        for idx in range(1, count + 1):
+            if track_index is not None and track_type != "all" and idx != int(track_index):
+                continue
+            try:
+                track_items = timeline.GetItemsInTrack(t, idx) or []
+            except Exception:
+                track_items = []
+            if isinstance(track_items, dict):
+                track_items = list(track_items.values())
+            for item in track_items:
+                items.append(_item_summary(item, t, idx))
+
+    return {"ok": True, "items": items, "count": len(items)}
+
+
+def _get_timeline_item(request):
+    item_id = str(request.get("item_id") or "")
+    if not item_id:
+        raise BridgeError("item_id tidak boleh kosong.", "resolve.invalid_request")
+
+    project = _project()
+    timeline = project.GetCurrentTimeline() if hasattr(project, "GetCurrentTimeline") else None
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.", "resolve.timeline_missing")
+    if not (hasattr(timeline, "GetTrackCount") and hasattr(timeline, "GetItemsInTrack")):
+        raise BridgeError(
+            "Resolve versi ini tidak mendukung Timeline.GetTrackCount/GetItemsInTrack().",
+            "resolve.unsupported_api",
+        )
+
+    item = _find_timeline_item(timeline, item_id)
+    if item is None:
+        raise BridgeError(
+            "TimelineItem %r tidak ditemukan di timeline aktif." % item_id,
+            "resolve.timeline_item_not_found",
+        )
+
+    # find track info
+    track_type = "video"
+    track_index = 1
+    try:
+        ttype, tidx = item.GetTrackTypeAndIndex()
+        track_type = str(ttype).lower() if ttype is not None else track_type
+        track_index = int(tidx) if tidx is not None else track_index
+    except Exception:
+        pass
+
+    detail = _item_summary(item, track_type, track_index)
+    # best-effort extras
+    for prop, key in (("Color", "color"), ("ClipColor", "clip_color")):
+        try:
+            val = item.GetProperty(prop)
+            if val is not None:
+                detail[key] = str(val)
+        except Exception:
+            pass
+    for attr, key in (("GetLeftOffset", "left_offset"), ("GetRightOffset", "right_offset")):
+        try:
+            fn = getattr(item, attr, None)
+            if callable(fn):
+                detail[key] = int(fn())
+        except Exception:
+            pass
+
+    return {"ok": True, "item": detail}
 
 
 def _doctor(request):
@@ -583,7 +790,11 @@ OPERATIONS = {
     "get_current_project": _get_current_project,
     "list_timelines": _list_timelines,
     "set_current_timeline": _set_current_timeline,
+    "delete_timeline_item": _delete_timeline_item,
     "get_render_status": _get_render_status,
+    "cancel_render": _cancel_render,
+    "list_timeline_items": _list_timeline_items,
+    "get_timeline_item": _get_timeline_item,
     "doctor": _doctor,
 }
 

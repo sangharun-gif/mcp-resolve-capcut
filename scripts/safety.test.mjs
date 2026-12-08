@@ -104,6 +104,33 @@ test("CapCut menolak path traversal/karakter kontrol sebelum CLI", async (t) => 
         /traversal/.test(error.message),
     );
   });
+
+  await t.test("segment_id remove dengan ..", () => {
+    assert.throws(
+      () =>
+        capcutBridge.removeSegment({
+          draft_path: draftPath,
+          segment_id: "../evil",
+        }),
+      (error) =>
+        error?.code === "capcut.invalid_arguments" &&
+        /traversal/.test(error.message),
+    );
+  });
+
+  await t.test("slug transisi yang diawali -", () => {
+    assert.throws(
+      () =>
+        capcutBridge.addTransition({
+          draft_path: draftPath,
+          segment_id: SEG,
+          slug: "-dissolve",
+        }),
+      (error) =>
+        error?.code === "capcut.invalid_arguments" &&
+        /diawali/.test(error.message),
+    );
+  });
 });
 
 test("CapCut membuat snapshot .bak atomik sebelum mutasi", async () => {

@@ -15,11 +15,15 @@
     textarea { min-height: 80px; resize: vertical; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     button { background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+    button.secondary { background: #e5e7eb; color: #111827; }
     button:disabled { opacity: .6; cursor: not-allowed; }
     pre { background: #0f172a; color: #e5e7eb; padding: 12px; border-radius: 8px; overflow: auto; max-height: 360px; }
     .status { margin-top: 8px; font-size: 14px; }
     .ok { color: #16a34a; }
     .err { color: #dc2626; }
+    .muted { color: #6b7280; }
+    .inline-actions { display:flex; gap:8px; align-items:center; margin-top:8px; }
+    .draft-meta { margin-top:8px; font-size:13px; color:#374151; background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px; }
   </style>
 </head>
 <body>
@@ -45,7 +49,14 @@
       </div>
       <div id="programStatus" class="status"></div>
       <div id="fields"></div>
+      <div class="inline-actions">
+        <button id="loadDraftDefaults" class="secondary" type="button">Muat default dari draft</button>
+        <span id="draftDefaultStatus" class="status muted"></span>
+      </div>
+      <div id="draftMeta" class="draft-meta" style="display:none"></div>
       <button id="run" style="margin-top:16px">Jalankan</button>
+      <button id="cancel" style="margin-top:16px;margin-left:8px" disabled>Batal</button>
+      <div id="progress" class="status"></div>
       <div id="status" class="status"></div>
     </div>
     <div class="card">
@@ -55,110 +66,65 @@
   </main>
 
   <script>
-    const commands = {
-      resolve: [
-        { id: "resolveListProjects", label: "Daftar project", fields: [] },
-        { id: "resolveImportMedia", label: "Import media", fields: [
-          { name: "paths", label: "Path file (satu per baris)", type: "textarea", required: true }
-        ]},
-        { id: "resolveAppendToTimeline", label: "Append ke timeline", fields: [
-          { name: "clips", label: "Data clip (JSON)", type: "textarea", required: true }
-        ]},
-        { id: "resolveApplyLut", label: "Pasang LUT", fields: [
-          { name: "lut_path", label: "Path file LUT", type: "text", required: true },
-          { name: "node_index", label: "Nomor node", type: "number", default: 1 }
-        ]},
-        { id: "resolveSetRenderJob", label: "Atur render job", fields: [
-          { name: "format", label: "Format", type: "text", required: true },
-          { name: "codec", label: "Codec", type: "text", required: true },
-          { name: "settings", label: "Settings (JSON, opsional)", type: "textarea" }
-        ]},
-        { id: "resolveStartRender", label: "Mulai render", fields: [
-          { name: "job_ids", label: "Job ID (satu per baris, kosong = semua)", type: "textarea" }
-        ]},
-        { id: "resolveGetCurrentProject", label: "Project aktif", fields: [] },
-        { id: "resolveListTimelines", label: "Daftar timeline", fields: [] },
-        { id: "resolveSetCurrentTimeline", label: "Set timeline aktif", fields: [
-          { name: "index", label: "Nomor timeline", type: "number" },
-          { name: "name", label: "Nama timeline", type: "text" }
-        ]}
-      ],
-      capcut: [
-        { id: "capcutGetDraftInfo", label: "Info draft", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true }
-        ]},
-        { id: "capcutInitDraft", label: "Buat draft baru", fields: [
-          { name: "name", label: "Nama project", type: "text", required: true },
-          { name: "ratio", label: "Rasio", type: "select", options: ["16:9","9:16","1:1","4:3","3:4"], default: "16:9" },
-          { name: "width", label: "Lebar (opsional)", type: "number" },
-          { name: "height", label: "Tinggi (opsional)", type: "number" }
-        ]},
-        { id: "capcutAddVideo", label: "Tambah video/gambar", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "path", label: "Path media", type: "text", required: true },
-          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
-          { name: "duration", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
-          { name: "width", label: "Lebar (opsional)", type: "number" },
-          { name: "height", label: "Tinggi (opsional)", type: "number" },
-          { name: "track_name", label: "Nama track", type: "text", default: "video" }
-        ]},
-        { id: "capcutAddAudio", label: "Tambah audio", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "path", label: "Path audio", type: "text", required: true },
-          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
-          { name: "duration", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
-          { name: "volume", label: "Volume", type: "number", default: 1 },
-          { name: "track_name", label: "Nama track", type: "text", default: "audio" }
-        ]},
-        { id: "capcutAddText", label: "Tambah teks", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "text", label: "Teks", type: "text", required: true },
-          { name: "start", label: "Mulai (detik)", type: "number", seconds: true, required: true },
-          { name: "duration", label: "Durasi (detik)", type: "number", seconds: true, required: true },
-          { name: "font_size", label: "Ukuran font", type: "number", default: 8 },
-          { name: "color", label: "Warna (#RRGGBB)", type: "text", default: "#FFFFFF" },
-          { name: "alignment", label: "Perataan", type: "select", options: [0,1,2], default: 1, numeric: true },
-          { name: "x", label: "X (opsional)", type: "number" },
-          { name: "y", label: "Y (opsional)", type: "number" },
-          { name: "track_name", label: "Nama track", type: "text", default: "text" }
-        ]},
-        { id: "capcutAddTransition", label: "Tambah transisi", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "segment_id", label: "ID segment", type: "text", required: true },
-          { name: "slug", label: "Slug transisi", type: "text", required: true },
-          { name: "duration", label: "Durasi (detik, opsional)", type: "number", seconds: true }
-        ]},
-        { id: "capcutSetSpeed", label: "Atur kecepatan", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "segment_id", label: "ID segment", type: "text", required: true },
-          { name: "multiplier", label: "Pengali kecepatan", type: "number", default: 1 }
-        ]},
-        { id: "capcutSetVolume", label: "Atur volume", fields: [
-          { name: "draft_path", label: "Path draft", type: "text", required: true },
-          { name: "segment_id", label: "ID segment", type: "text", required: true },
-          { name: "volume", label: "Volume", type: "number", default: 1 }
-        ]}
-      ]
-    };
+    let commands =
+      (window.__COMMAND_CATALOG__ && Array.isArray(window.__COMMAND_CATALOG__.resolve) && Array.isArray(window.__COMMAND_CATALOG__.capcut))
+        ? window.__COMMAND_CATALOG__
+        : { resolve: [], capcut: [] };
 
     const programEl = document.getElementById("program");
     const commandEl = document.getElementById("command");
-    const fieldsEl = document.getElementById("fields");
     const runBtn = document.getElementById("run");
+    const cancelBtn = document.getElementById("cancel");
+    const progressEl = document.getElementById("progress");
+    const fieldsEl = document.getElementById("fields");
     const statusEl = document.getElementById("status");
     const resultEl = document.getElementById("result");
     const programStatusEl = document.getElementById("programStatus");
+    const loadDefaultsBtn = document.getElementById("loadDraftDefaults");
+    const draftDefaultStatus = document.getElementById("draftDefaultStatus");
+    const draftMeta = document.getElementById("draftMeta");
+    let activeRun = null;
+    let runSequence = 0;
 
     function renderCommands() {
       const prog = programEl.value;
       commandEl.innerHTML = "";
-      for (const cmd of commands[prog]) {
+      for (const cmd of commands[prog] || []) {
         const opt = document.createElement("option");
         opt.value = cmd.id;
         opt.textContent = cmd.label;
         commandEl.appendChild(opt);
       }
       renderFields();
+    }
+
+    let draftMetadataCache = null;
+    let draftMetadataPath = "";
+
+    function draftPathField(cmd) {
+      return (cmd.fields || []).some((f) => f.name === "draft_path");
+    }
+
+    function showDraftMeta(info) {
+      if (!info) {
+        draftMeta.style.display = "none";
+        draftMeta.textContent = "";
+        return;
+      }
+      draftMeta.style.display = "block";
+      const dur = typeof info.duration_us === "number" ? (info.duration_us / 1000000).toFixed(2) + "s" : "-";
+      draftMeta.textContent = `Draft: ${info.name || "-"} | ${info.width}x${info.height} | ${info.fps} fps | durasi ${dur} | track ${info.tracks} | segment ${info.segments}`;
+    }
+
+    function applyDraftDefaults(cmd, info) {
+      const mapping = (window.__SMART_DEFAULTS__ && window.__SMART_DEFAULTS__[cmd.id]) || {};
+      if (!info || !cmd) return;
+      for (const [field, infoKey] of Object.entries(mapping)) {
+        const el = document.getElementById(field);
+        if (el && el.value === "" && info[infoKey] !== undefined && info[infoKey] !== null) {
+          el.value = info[infoKey];
+        }
+      }
     }
 
     function renderFields() {
@@ -174,6 +140,9 @@
         let input;
         if (f.type === "textarea") {
           input = document.createElement("textarea");
+        } else if (f.type === "checkbox") {
+          input = document.createElement("input");
+          input.type = "checkbox";
         } else if (f.type === "select") {
           input = document.createElement("select");
           for (const opt of f.options) {
@@ -189,9 +158,22 @@
         }
         input.id = f.name;
         input.name = f.name;
-        if (f.default !== undefined && f.type !== "select") input.value = f.default;
+        if (f.type === "checkbox") {
+          if (f.default) input.checked = true;
+        } else if (f.default !== undefined && f.type !== "select") input.value = f.default;
         if (f.required) input.required = true;
         fieldsEl.appendChild(input);
+      }
+      const hasDraftPath = prog === "capcut" && draftPathField(cmd);
+      loadDefaultsBtn.style.display = hasDraftPath ? "" : "none";
+      draftDefaultStatus.textContent = hasDraftPath ? "Default bisa diisi dari metadata draft." : "";
+      if (hasDraftPath && draftMetadataCache && document.getElementById("draft_path")?.value === draftMetadataPath) {
+        showDraftMeta(draftMetadataCache);
+        applyDraftDefaults(cmd, draftMetadataCache);
+      } else if (!hasDraftPath) {
+        showDraftMeta(null);
+      } else {
+        showDraftMeta(null);
       }
     }
 
@@ -200,6 +182,9 @@
       for (const f of cmd.fields) {
         const el = document.getElementById(f.name);
         let value = el.value;
+        if (f.type === "checkbox") {
+          value = el.checked;
+        }
         if (f.numeric && value !== "") {
           value = Number(value);
         }
@@ -235,9 +220,6 @@
           throw new Error(f.label + " wajib diisi.");
         }
       }
-      // Normalisasi nama field waktu untuk handler
-      if (args.start !== undefined) { args.start_us = args.start; delete args.start; }
-      if (args.duration !== undefined) { args.duration_us = args.duration; delete args.duration; }
       return args;
     }
 
@@ -268,9 +250,63 @@
         .finally(() => clearTimeout(timer));
     }
 
+    async function loadDraftDefaults() {
+      const prog = programEl.value;
+      if (prog !== "capcut") return;
+      const cmd = commands[prog].find(c => c.id === commandEl.value);
+      if (!cmd || !draftPathField(cmd)) return;
+      const draftPathInput = document.getElementById("draft_path");
+      const draftPath = draftPathInput ? draftPathInput.value.trim() : "";
+      if (!draftPath) {
+        draftDefaultStatus.textContent = "Isi path draft terlebih dahulu.";
+        draftDefaultStatus.className = "status err";
+        return;
+      }
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+      loadDefaultsBtn.disabled = true;
+      draftDefaultStatus.textContent = "Memuat metadata draft...";
+      draftDefaultStatus.className = "status";
+      try {
+        const resp = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ server: "capcut", command: "capcutGetDraftInfo", args: { draft_path: draftPath } })
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || "Gagal membaca draft.");
+        draftMetadataCache = data.result;
+        draftMetadataPath = draftPath;
+        showDraftMeta(draftMetadataCache);
+        applyDraftDefaults(cmd, draftMetadataCache);
+        draftDefaultStatus.textContent = "Default draft diterapkan.";
+        draftDefaultStatus.className = "status ok";
+      } catch (e) {
+        draftMetadataCache = null;
+        draftMetadataPath = "";
+        draftDefaultStatus.textContent = e.message;
+        draftDefaultStatus.className = "status err";
+      } finally {
+        loadDefaultsBtn.disabled = false;
+      }
+    }
+
+    loadDefaultsBtn.addEventListener("click", loadDraftDefaults);
+
+    renderCommands();
+
     programEl.addEventListener("change", renderCommands);
     commandEl.addEventListener("change", renderFields);
-    renderCommands();
+    fetch("/api/commands")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && Array.isArray(data.resolve) && Array.isArray(data.capcut)) {
+          commands = data;
+        }
+        renderCommands();
+      })
+      .catch(() => {
+        renderCommands();
+      });
     fetch("/api/health").then(r => r.json()).then(refreshStatus).catch(() => {});
 
     runBtn.addEventListener("click", async () => {
@@ -285,8 +321,59 @@
         return;
       }
       runBtn.disabled = true;
+      cancelBtn.disabled = false;
       statusEl.textContent = "Menjalankan...";
       statusEl.className = "status";
+      progressEl.textContent = "";
+      const isRender = cmd.id === "capcutRender";
+      const startedAt = Date.now();
+      let timer = null;
+      if (isRender) {
+        timer = setInterval(() => {
+          const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+          progressEl.textContent = `Rendering... ${sec}s`;
+        }, 500);
+      }
+      const controller = new AbortController();
+      const runId = ++runSequence;
+      activeRun = { prog, controller };
+      let cancelStatusShown = false;
+      cancelBtn.onclick = async () => {
+        const cancelRunId = runId;
+        if (activeRun?.prog === "resolve") {
+          cancelStatusShown = true;
+          cancelBtn.disabled = true;
+          progressEl.textContent = "Menghentikan render Resolve...";
+          try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+            const resp = await fetch("/api/run", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+              body: JSON.stringify({ server: "resolve", command: "resolveCancelRender", args: {} })
+            });
+            const data = await resp.json();
+            if (cancelRunId !== runSequence) return;
+            if (data.ok) {
+              const stopped = data.result?.stopped === true;
+              statusEl.textContent = stopped
+                ? "Render Resolve dihentikan."
+                : "Resolve melaporkan render tidak berhenti.";
+              statusEl.className = stopped ? "status ok" : "status err";
+              progressEl.textContent = stopped ? "Render dihentikan." : "Render tidak berhenti.";
+            } else {
+              statusEl.textContent = data.error || "Gagal membatalkan render Resolve.";
+              statusEl.className = "status err";
+            }
+          } catch (e) {
+            if (cancelRunId === runSequence) {
+              statusEl.textContent = "Kesalahan jaringan: " + e.message;
+              statusEl.className = "status err";
+            }
+          }
+          return;
+        }
+        controller.abort();
+      };
       try {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
         const resp = await fetch("/api/run", {
@@ -295,22 +382,38 @@
             "Content-Type": "application/json",
             "X-CSRF-Token": csrfToken,
           },
-          body: JSON.stringify({ server: prog, command: cmd.id, args })
+          body: JSON.stringify({ server: prog, command: cmd.id, args }),
+          signal: controller.signal
         });
         const data = await resp.json();
         resultEl.textContent = JSON.stringify(data, null, 2);
-        if (data.ok) {
-          statusEl.textContent = "Berhasil.";
-          statusEl.className = "status ok";
-        } else {
-          statusEl.textContent = data.error || "Gagal.";
-          statusEl.className = "status err";
+        if (!cancelStatusShown) {
+          if (data.ok) {
+            statusEl.textContent = "Berhasil.";
+            statusEl.className = "status ok";
+            if (isRender) progressEl.textContent = "Selesai.";
+          } else {
+            statusEl.textContent = data.error || "Gagal.";
+            statusEl.className = "status err";
+          }
         }
       } catch (e) {
-        statusEl.textContent = "Kesalahan jaringan: " + e.message;
-        statusEl.className = "status err";
+        if (!cancelStatusShown) {
+          if (e.name === "AbortError") {
+            statusEl.textContent = "Dibatalkan.";
+            statusEl.className = "status err";
+            progressEl.textContent = "Dibatalkan.";
+          } else {
+            statusEl.textContent = "Kesalahan jaringan: " + e.message;
+            statusEl.className = "status err";
+          }
+        }
       } finally {
+        if (timer) clearInterval(timer);
+        activeRun = null;
         runBtn.disabled = false;
+        cancelBtn.disabled = true;
+        cancelBtn.onclick = null;
       }
     });
   </script>

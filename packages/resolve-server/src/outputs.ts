@@ -92,6 +92,52 @@ export const setCurrentTimelineOutput = {
   name: z.string(),
 };
 
+const timelineSnapshot = z
+  .object({
+    project: z.string(),
+    timestamp: z.string(),
+  })
+  .passthrough();
+
+export const deleteTimelineItemOutput = {
+  ok: z.literal(true),
+  item_id: z.string(),
+  dry_run: z.boolean().optional(),
+  snapshot: timelineSnapshot.optional(),
+};
+
+const timelineItemSummary = z
+  .object({
+    item_id: z.string(),
+    name: z.string(),
+    track_type: z.string(),
+    track_index: z.number().int().min(1),
+    start_frame: z.number(),
+    end_frame: z.number(),
+    duration: z.number(),
+    media_pool_item_id: z.string().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .passthrough();
+
+const timelineItemDetail = timelineItemSummary.extend({
+  color: z.string().optional(),
+  clip_color: z.string().optional(),
+  left_offset: z.number().optional(),
+  right_offset: z.number().optional(),
+});
+
+export const listTimelineItemsOutput = {
+  ok: z.literal(true),
+  items: z.array(timelineItemSummary),
+  count: z.number().int().min(0),
+};
+
+export const getTimelineItemOutput = {
+  ok: z.literal(true),
+  item: timelineItemDetail,
+};
+
 const renderJobStatus = z
   .object({
     job_id: z.string(),
@@ -133,6 +179,10 @@ export const getRenderStatusOutput = {
     .describe("Hanya ada bila wait = true."),
 };
 
+export const cancelRenderOutput = {
+  ok: z.literal(true),
+  stopped: z.boolean(),
+};
 
 export const doctorOutput = {
   ok: z.boolean(),

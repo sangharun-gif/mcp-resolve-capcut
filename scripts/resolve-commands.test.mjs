@@ -37,7 +37,10 @@ process.stdin.on("end", () => {
     process.exit(1);
   }
   if (response.error !== undefined) {
-    process.stderr.write(JSON.stringify({ error: response.error }));
+    process.stderr.write(JSON.stringify({
+      error: response.error,
+      ...(response.code === undefined ? {} : { code: response.code }),
+    }));
     process.exit(1);
   }
   if (response.raw !== undefined) {
@@ -89,7 +92,11 @@ const responses = {
   get_current_project: { name: "Project A" },
   list_timelines: { timelines: [{ index: 1, name: "Main Timeline" }], count: 1 },
   set_current_timeline: { ok: true, name: "Main Timeline" },
+  delete_timeline_item: { ok: true, item_id: "tl-1" },
   get_render_status: { ok: true, jobs: [{ job_id: "job-1", status: "Complete", completion_percentage: 100 }], count: 1, errors: [] },
+  cancel_render: { ok: true, stopped: true },
+  list_timeline_items: { ok: true, items: [{ item_id: "tl-1", name: "Clip A", track_type: "video", track_index: 1, start_frame: 0, end_frame: 48, duration: 48 }], count: 1 },
+  get_timeline_item: { ok: true, item: { item_id: "tl-1", name: "Clip A", track_type: "video", track_index: 1, start_frame: 0, end_frame: 48, duration: 48 } },
   doctor: {
     python_version: "3.11.0",
     python_executable: "/usr/bin/python3",
@@ -236,10 +243,34 @@ const scenarios = [
     invoke: (bridge) => bridge.setCurrentTimeline({}),
   },
   {
+    name: "deleteTimelineItem mengirim payload",
+    expected: responses.delete_timeline_item,
+    request: { op: "delete_timeline_item", item_id: "tl-1" },
+    invoke: (bridge) => bridge.deleteTimelineItem({ item_id: "tl-1" }),
+  },
+  {
     name: "getRenderStatus mengirim payload",
     expected: responses.get_render_status,
     request: { op: "get_render_status", job_ids: ["job-1"] },
     invoke: (bridge) => bridge.getRenderStatus(["job-1"]),
+  },
+  {
+    name: "cancelRender mengirim payload",
+    expected: responses.cancel_render,
+    request: { op: "cancel_render" },
+    invoke: (bridge) => bridge.cancelRender(),
+  },
+  {
+    name: "listTimelineItems mengirim payload",
+    expected: responses.list_timeline_items,
+    request: { op: "list_timeline_items", track_type: "video", track_index: 1 },
+    invoke: (bridge) => bridge.listTimelineItems("video", 1),
+  },
+  {
+    name: "getTimelineItem mengirim payload",
+    expected: responses.get_timeline_item,
+    request: { op: "get_timeline_item", item_id: "tl-1" },
+    invoke: (bridge) => bridge.getTimelineItem("tl-1"),
   },
   {
     name: "doctor mengirim payload",
@@ -281,7 +312,7 @@ test("bridge Resolve memetakan setiap tool ke request helper Python", async (t) 
         .split("\n")
         .map((line) => JSON.parse(line));
       assert.deepEqual(
-        logged,
+        logged.slice(0, scenarios.length),
         scenarios.map((scenario) => scenario.request),
       );
     });
@@ -298,9 +329,32 @@ test("bridge Resolve memetakan setiap tool ke request helper Python", async (t) 
       });
     });
 
+    await t.test("error helper dengan kode terdaftar diteruskan", async () => {
+      await useResponses({
+        cancel_render: { error: "StopRendering gagal", code: "resolve.render_failed" },
+      });
+      await assert.rejects(
+        bridge.cancelRender(),
+        (error) => error.code === "resolve.render_failed",
+      );
+    });
+
     await t.test("stdout non-JSON ditolak, bukan diteruskan", async () => {
       await useResponses({ start_render: responses.garbage });
       await assert.rejects(bridge.startRender(), /bukan JSON/);
+    });
+
+    await t.test("dry-run delete mengirim dry_run dan meneruskan respons", async () => {
+      await useResponses({
+        delete_timeline_item: { ok: true, item_id: "tl-1", dry_run: true },
+      });
+      const result = await bridge.deleteTimelineItem({ item_id: "tl-1", dry_run: true });
+      assert.equal(result.dry_run, true);
+      const logged = (await readFile(requestLog, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      assert.equal(logged[logged.length - 1].dry_run, true);
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

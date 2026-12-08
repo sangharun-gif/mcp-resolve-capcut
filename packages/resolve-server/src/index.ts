@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 12 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 16 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -15,27 +15,35 @@ import {
   applyLutOutput,
   importTimelineOutput,
   getCurrentProjectOutput,
-  getRenderStatusOutput,
-  doctorOutput,
   importMediaOutput,
   listProjectsOutput,
   listTimelinesOutput,
   setCurrentTimelineOutput,
   setRenderJobOutput,
   startRenderOutput,
+  deleteTimelineItemOutput,
+  getRenderStatusOutput,
+  cancelRenderOutput,
+  listTimelineItemsOutput,
+  getTimelineItemOutput,
+  doctorOutput,
 } from "./outputs.js";
 import {
   appendToTimelineInput,
   applyLutInput,
   importTimelineInput,
   getCurrentProjectInput,
-  getRenderStatusInput,
-  doctorInput,
   importMediaInput,
   listTimelinesInput,
   setCurrentTimelineInput,
   setRenderJobInput,
   startRenderInput,
+  deleteTimelineItemInput,
+  getRenderStatusInput,
+  cancelRenderInput,
+  listTimelineItemsInput,
+  getTimelineItemInput,
+  doctorInput,
 } from "./schemas.js";
 import {
   ResolveError,
@@ -51,6 +59,7 @@ const server = new McpServer({
   name: "resolve-mcp",
   version: "0.1.0",
 });
+
 installSdkToolErrorShim(server);
 
 /**
@@ -116,7 +125,6 @@ server.registerTool(
     outputSchema: importMediaOutput,
     annotations: {
       readOnlyHint: false,
-      // Menambah item ke Media Pool; item yang sudah ada tidak diubah.
       destructiveHint: false,
       idempotentHint: false,
       openWorldHint: false,
@@ -167,7 +175,6 @@ server.registerTool(
     outputSchema: applyLutOutput,
     annotations: {
       readOnlyHint: false,
-      // Menimpa LUT pada node; LUT sebelumnya tidak bisa dikembalikan.
       destructiveHint: true,
       idempotentHint: true,
       openWorldHint: false,
@@ -219,7 +226,6 @@ server.registerTool(
     outputSchema: setRenderJobOutput,
     annotations: {
       readOnlyHint: false,
-      // Menimpa format/codec project dan menambah job baru tiap panggilan.
       destructiveHint: true,
       idempotentHint: false,
       openWorldHint: false,
@@ -245,7 +251,6 @@ server.registerTool(
     outputSchema: startRenderOutput,
     annotations: {
       readOnlyHint: false,
-      // Memulai render: menghasilkan file, tidak menghapus data project.
       destructiveHint: false,
       idempotentHint: false,
       openWorldHint: false,
@@ -336,6 +341,31 @@ server.registerTool(
 );
 
 server.registerTool(
+  "resolve_delete_timeline_item",
+  {
+    title: "Delete a timeline item",
+    description:
+      "Menghapus TimelineItem dari timeline aktif. " +
+      "Membungkus Timeline.DeleteClips(). Tidak ada API Resolve untuk move/trim/split in-place.",
+    inputSchema: deleteTimelineItemInput,
+    outputSchema: deleteTimelineItemOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveDeleteTimelineItem(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
   "resolve_get_render_status",
   {
     title: "Get render job status (with optional wait)",
@@ -356,6 +386,80 @@ server.registerTool(
   async (input) => {
     try {
       return reply(await handlers.resolveGetRenderStatus(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_cancel_render",
+  {
+    title: "Cancel rendering",
+    description:
+      "Menghentikan SEMUA render yang sedang berjalan (Project.StopRendering() " +
+      "tidak menerima job id). Membungkus Project.StopRendering().",
+    inputSchema: cancelRenderInput,
+    outputSchema: cancelRenderOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveCancelRender(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_list_timeline_items",
+  {
+    title: "List timeline items",
+    description:
+      "Membaca item di timeline aktif (opsional filter track). " +
+      "Membungkus Timeline.GetTrackCount() + GetItemsInTrack(). Read-only.",
+    inputSchema: listTimelineItemsInput,
+    outputSchema: listTimelineItemsOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveListTimelineItems(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "resolve_get_timeline_item",
+  {
+    title: "Get timeline item details",
+    description:
+      "Membaca detail satu TimelineItem berdasarkan item_id. Read-only.",
+    inputSchema: getTimelineItemInput,
+    outputSchema: getTimelineItemOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.resolveGetTimelineItem(input));
     } catch (error) {
       return fail(error);
     }
@@ -390,4 +494,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 12 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 16 tool terdaftar");

@@ -4,17 +4,25 @@ import type {
   AppendToTimelineInput,
   ApplyLutInput,
   GetCurrentProjectInput,
-  GetRenderStatusInput,
   ImportMediaInput,
   ListTimelinesInput,
   SetCurrentTimelineInput,
   SetRenderJobInput,
   StartRenderInput,
+  DeleteTimelineItemInput,
+  GetRenderStatusInput,
+  CancelRenderInput,
+  ListTimelineItemsInput,
+  GetTimelineItemInput,
   ImportTimelineInput,
 } from "./schemas.js";
 import {
-  getRenderStatusSchema,
   setCurrentTimelineSchema,
+  deleteTimelineItemSchema,
+  getRenderStatusSchema,
+  cancelRenderSchema,
+  listTimelineItemsSchema,
+  getTimelineItemSchema,
   importTimelineSchema,
 } from "./schemas.js";
 import { ResolveError } from "./errors.js";
@@ -88,7 +96,6 @@ export function createHandlers(bridge: ResolveBridge) {
       return bridge.importTimeline(parsed.data);
     },
 
-
     async resolveSetRenderJob(input: SetRenderJobInput) {
       const job = await bridge.setRenderJob({
         format: input.format,
@@ -124,6 +131,19 @@ export function createHandlers(bridge: ResolveBridge) {
       return bridge.setCurrentTimeline(parsed.data);
     },
 
+    async resolveDeleteTimelineItem(input: DeleteTimelineItemInput) {
+      const parsed = deleteTimelineItemSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_delete_timeline_item: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.deleteTimelineItem(parsed.data as DeleteTimelineItemInput);
+    },
+
     async resolveGetRenderStatus(input: GetRenderStatusInput) {
       const parsed = getRenderStatusSchema.safeParse(input);
       if (!parsed.success) {
@@ -141,6 +161,45 @@ export function createHandlers(bridge: ResolveBridge) {
         timeoutMs: timeout_ms,
         pollIntervalMs: poll_interval_ms,
       });
+    },
+
+    async resolveCancelRender(input: CancelRenderInput) {
+      const parsed = cancelRenderSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_cancel_render: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.cancelRender();
+    },
+
+    async resolveListTimelineItems(input: ListTimelineItemsInput) {
+      const parsed = listTimelineItemsSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_list_timeline_items: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.listTimelineItems(parsed.data.track_type, parsed.data.track_index);
+    },
+
+    async resolveGetTimelineItem(input: GetTimelineItemInput) {
+      const parsed = getTimelineItemSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_get_timeline_item: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.getTimelineItem(parsed.data.item_id);
     },
 
     async resolveDoctor() {

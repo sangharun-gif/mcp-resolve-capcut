@@ -149,6 +149,122 @@ export type AddTransitionInput = z.infer<z.ZodObject<typeof addTransitionInput>>
 export type SetSpeedInput = z.infer<z.ZodObject<typeof setSpeedInput>>;
 export type SetVolumeInput = z.infer<z.ZodObject<typeof setVolumeInput>>;
 
+/** capcut_render — `capcut render <project> [--out ...] [options]` (proxy preview) */
+export const renderInput = {
+  draft_path: draftPath(),
+  output_path: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Path file preview output. Default <draftdir>/preview.mp4."),
+  start_us: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Awal range preview (µs)."),
+  end_us: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Akhir range preview (µs)."),
+  scale: z.number().positive().optional().describe("Faktor skala proxy. Default 0.5."),
+  fps: z.number().positive().optional().describe("FPS output."),
+  encoder: z.string().min(1).optional().describe("Encoder video ffmpeg (-c:v)."),
+  crf: z
+    .number()
+    .int()
+    .min(0)
+    .max(51)
+    .optional()
+    .describe("Nilai CRF 0..51 (default 28); mutually exclusive with video_bitrate."),
+  video_bitrate: z
+    .string()
+    .regex(/^(?:0\.\d*[1-9]\d*|[1-9]\d*(?:\.\d+)?)[kKmM]?$/)
+    .optional()
+    .describe("Target bitrate video, mis. 2500k atau 4M."),
+  audio_track: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("Indeks stream audio 0-based."),
+  audio_channel: z
+    .enum(["left", "right", "mix"])
+    .optional()
+    .describe("Kanal audio yang dimainkan."),
+  burn_captions: z.boolean().optional().describe("Bakar teks ke video."),
+  soft_captions: z.boolean().optional().describe("Mux subtitle stream toggleable."),
+  all_video_tracks: z.boolean().optional().describe("Composite semua track video."),
+  strict: z.boolean().optional().describe("Tolak bila fidelity tidak faithful."),
+  verify: z.boolean().optional().describe("Verifikasi durasi output."),
+  dry_run: z.boolean().optional().describe("Bangun plan tanpa menjalankan ffmpeg."),
+  ffmpeg_cmd: z.string().min(1).optional().describe("Binary ffmpeg."),
+  ffprobe_cmd: z.string().min(1).optional().describe("Binary ffprobe."),
+};
+
+export type RenderInput = z.infer<z.ZodObject<typeof renderInput>>;
+
+/** capcut_export_timeline — `capcut export-timeline <project> [--out ...] [--captions ...]` */
+export const exportTimelineInput = {
+  draft_path: draftPath(),
+  output_path: z
+    .string()
+    .min(1)
+    .describe("Path file .otio output (wajib agar MCP tidak mengembalikan OTIO besar ke stdout)."),
+  captions: z
+    .enum(["skip", "markers"])
+    .optional()
+    .describe("skip = abaikan caption (default); markers = tulis cue sebagai marker OTIO."),
+};
+
+export type ExportTimelineInput = z.infer<z.ZodObject<typeof exportTimelineInput>>;
+
+/** capcut_lint — `capcut lint <project> [options]` */
+export const lintInput = {
+  draft_path: draftPath(),
+  max_chars: z.number().int().positive().optional().describe("Maks karakter per baris caption."),
+  max_cue_secs: z.number().positive().optional().describe("Maks durasi cue (detik)."),
+  min_gap_ms: z.number().int().min(0).optional().describe("Gap minimum antar caption (ms)."),
+  max_cps: z.number().min(0).optional().describe("Maks karakter per detik (0 = nonaktif)."),
+  safe_area: z.number().min(0).max(1).optional().describe("Fraksi safe area vertikal (0 = nonaktif)."),
+  safe_platform: z.string().min(1).optional().describe("Platform 9:16 untuk cek posisi."),
+  no_check_paths: z.boolean().optional().describe("Lewati cek path media lokal."),
+  fix: z.boolean().optional().describe("Perbaiki masalah yang bisa diperbaiki dan tulis draft."),
+  frame_grid: z.boolean().optional().describe("Cek target range terhadap fps."),
+  no_probe: z.boolean().optional().describe("Lewati cek media ffprobe."),
+  max_still_secs: z.number().positive().optional().describe("Peringatan still terlalu lama (detik)."),
+  max_shot_secs: z.number().positive().optional().describe("Peringatan shot terlalu lama (detik)."),
+  min_silent_secs: z.number().positive().optional().describe("Peringatan rentang senyap (detik)."),
+  pip: z.boolean().optional().describe("Validasi workflow PIP + mask lokal."),
+  ffprobe_cmd: z.string().min(1).optional().describe("Binary ffprobe."),
+};
+
+export type LintInput = z.infer<z.ZodObject<typeof lintInput>>;
+
+/** capcut_remove_segment — `capcut remove <project> <segment-id> [...]` */
+export const removeSegmentInput = {
+  draft_path: draftPath(),
+  segment_id: z.string().min(6).describe("ID segment yang dihapus."),
+  keep_track: z.boolean().optional().describe("Pertahankan track walau kosong."),
+  keep_materials: z.boolean().optional().describe("Lewati sweep material yatim."),
+  ripple: z.boolean().optional().describe("Tutup rentang waktu yang dihapus di semua track."),
+  ripple_captions: z.boolean().optional().describe("Sesuaikan timing caption statis saat ripple."),
+};
+
+export type RemoveSegmentInput = z.infer<z.ZodObject<typeof removeSegmentInput>>;
+
+/** capcut_import_timeline — `capcut import-timeline <file.otio> (--out ... | --into ...)` */
+export const importTimelineInput = {
+  otio_path: z.string().min(1).describe("Path file .otio yang diimpor."),
+  output_path: z.string().min(1).optional().describe("Buat draft baru di path ini (mutually exclusive dengan into_path)."),
+  into_path: z.string().min(1).optional().describe("Append ke draft existing di path ini."),
+  template_path: z.string().min(1).optional().describe("Template directory untuk --out."),
+};
+
+export type ImportTimelineInput = z.infer<z.ZodObject<typeof importTimelineInput>>;
+
 
 /** capcut_doctor — diagnostik read-only, tanpa parameter. */
 export const doctorInput = {};

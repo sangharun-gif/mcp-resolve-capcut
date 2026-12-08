@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **19 tool** berbasis tugas:
+Dua server MCP terpisah, total **28 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 12 |
-| CapCut | `packages/capcut-server` | 8 |
+| DaVinci Resolve | `packages/resolve-server` | 16 |
+| CapCut | `packages/capcut-server` | 13 |
 
-Bridge Resolve **nyata untuk 12 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 16 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -75,12 +75,13 @@ ikut antre, dan error tidak memblokir antrean.
 - `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
   flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
   CLI palsu yang mengembalikan output terverifikasi.
-- `scripts/resolve-commands.test.mjs` — pemetaan 12 tool Resolve ke payload JSON
+- `scripts/resolve-commands.test.mjs` — pemetaan 16 tool Resolve ke payload JSON
   helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
   diisi) dan propagasi error helper, memakai "python" palsu.
 - `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
   `DaVinciResolveScript` tiruan yang mencatat panggilan: urutan/argumen API
-  (`Graph.SetLUT`, `AppendToTimeline` dengan key camelCase, `SetRenderSettings`,
+  (`Graph.SetLUT`, `AppendToTimeline` dengan key camelCase,
+  `ImportTimelineFromFile` dengan importOptions camelCase, `SetRenderSettings`,
   `StartRendering`), bentuk output, serta error saat Resolve atau clip di
   playhead tidak ada. Dilewati bila `python3` tidak tersedia.
 - `scripts/error-codes.test.mjs` — setiap kode error dipicu dengan CLI/helper
@@ -105,10 +106,12 @@ cepat dan tidak butuh aplikasi apa pun.
 | `CAPCUT_LIVE_MEDIA` | file video/gambar → `capcut_add_video`, lalu `add_transition`/`set_speed`/`set_volume` pada segment itu |
 | `CAPCUT_LIVE_AUDIO` | file audio → `capcut_add_audio` |
 | `RESOLVE_LIVE=1` | `resolve_list_projects` lewat helper Python sungguhan (`1`/`true`/`yes`) |
+| `CAPCUT_INTEGRATION=1` | uji end-to-end `capcut-cli` sungguhan pada draft sementara (butuh source capcut-cli di `/tmp/capcut-cli-src`) |
 
 ```bash
 CAPCUT_LIVE_DRAFT="$HOME/Movies/draft/draft_content.json" npm test
 CAPCUT_LIVE_PROJECT=uji-live CAPCUT_LIVE_MEDIA=/path/klip.mp4 npm test
+CAPCUT_INTEGRATION=1 npm test
 RESOLVE_LIVE=1 npm test
 ```
 
@@ -121,7 +124,7 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (12)
+### Server Resolve (16)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -135,7 +138,11 @@ dijalankan otomatis oleh harness ini.
 | `resolve_get_current_project` | – | `{ name }` |
 | `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
 | `resolve_set_current_timeline` | `index?`, `name?` (minimal salah satu wajib) | `{ ok, name }` |
+| `resolve_delete_timeline_item` | `item_id`, `dry_run?` | `{ ok, item_id, dry_run?, snapshot? }` |
 | `resolve_get_render_status` | `job_ids?`, `wait?`, `timeout_ms?`, `poll_interval_ms?` | `{ ok, jobs, count, errors, wait? }` |
+| `resolve_cancel_render` | (tanpa argumen) | `{ ok, stopped }` |
+| `resolve_list_timeline_items` | `track_type?`, `track_index?` | `{ ok, items, count }` |
+| `resolve_get_timeline_item` | `item_id` | `{ ok, item }` |
 | `resolve_doctor` | – | `{ ok, python, resolve_module, resolve_running, project_open, capcut_cli, paths? }` |
 
 `resolve_get_render_status` mengembalikan `ok: false` dan daftar `errors` bila
@@ -178,6 +185,11 @@ Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 | `capcut_add_transition` | `draft_path`, `segment_id`, `slug`, `duration_us?` | `{ ok, segmentId, transition_id, name, duration_us }` |
 | `capcut_set_speed` | `draft_path`, `segment_id` (≥6 char), `multiplier` (>0) | `{ ok, id, old_speed, new_speed }` |
 | `capcut_set_volume` | `draft_path`, `segment_id` (≥6 char), `volume` (≥0) | `{ ok, id, old_volume, new_volume }` |
+| `capcut_render` | `draft_path`, `output_path?`, `start_us?`, `end_us?`, `scale?`, `fps?`, `encoder?`, `crf?`, `video_bitrate?`, `audio_track?`, `audio_channel?`, `burn_captions?`, `soft_captions?`, `all_video_tracks?`, `strict?`, `verify?`, `dry_run?`, `ffmpeg_cmd?`, `ffprobe_cmd?` | `{ ok, executed, output, width, height, fps, videoSegments, audioSegments, textOverlays, overlaySegments, skipped, caption_fonts?, quality, fidelity, verification?, audio_sources?, source_range?, softCaptions? }` |
+| `capcut_export_timeline` | `draft_path`, `output_path`, `captions?` (skip/markers) | `{ ok, out, tracks, clips, gaps, captions?, skipped }` |
+| `capcut_lint` | `draft_path`, `max_chars?`, `max_cue_secs?`, `min_gap_ms?`, `max_cps?`, `safe_area?`, `safe_platform?`, `no_check_paths?`, `fix?`, `frame_grid?`, `no_probe?`, `max_still_secs?`, `max_shot_secs?`, `min_silent_secs?`, `pip?`, `ffprobe_cmd?` | `{ ok, fixed?, summary, issues, pip_report? }` |
+| `capcut_remove_segment` | `draft_path`, `segment_id`, `keep_track?`, `keep_materials?`, `ripple?`, `ripple_captions?` | `{ ok, removed_segment_id, track_id, track_name, track_type, track_removed, materials_removed, materials_by_type, duration_before_us, duration_after_us, ripple_shifted?, ripple_captions? }` |
+| `capcut_import_timeline` | `otio_path`, `output_path?`, `into_path?`, `template_path?` | `{ ok, mode, draft_path, file_path, tracks, clips, gaps, captions?, placeholders, duration_us, skipped, template? }` |
 
 Nilai `volume` diteruskan apa adanya ke CLI: `capcut volume` hanya menolak nilai
 < 0 (`Volume must be >= 0`); nilai > 1 diterima CLI (1.0 = volume asli).
@@ -291,8 +303,8 @@ Resolve (`resolve.*`):
   `playhead_clip_missing`, `node_graph_missing` — keadaan Resolve/project.
 - `media_item_not_found`, `import_failed`, `append_failed`,
   `timeline_import_failed`, `render_format_rejected`, `render_settings_rejected`,
-  `render_job_failed` —
-  isi project/render.
+  `render_job_failed`,
+  `render_failed` — isi project/render.
 - `invalid_request`, `timeout`, `output_too_large`, `killed`, `internal_error`.
 
 Helper Python mengirim kode yang sama di stderr (`{"error": ..., "code":
@@ -304,7 +316,7 @@ jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
 
 ```
 packages/resolve-server/
-  src/index.ts        # registrasi 12 tool (stdio)
+  src/index.ts        # registrasi 16 tool (stdio)
   src/schemas.ts      # skema parameter (zod)
   src/outputs.ts      # skema output / structuredContent (zod)
   src/handlers.ts     # handler -> bridge
@@ -326,7 +338,7 @@ scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI pen
 ```bash
 npm install
 npm run build
-npm run smoke          # cek 12 + 9 tool teregistrasi
+npm run smoke          # cek 16 + 14 tool teregistrasi
 npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
 ```
 
@@ -407,6 +419,10 @@ npm pack -w @mcp/capcut-server --dry-run
 - `resolve_append_to_timeline` mencari `MediaPoolItem` dengan menelusuri pohon
   folder dari root (termasuk folder aktif dan subfolder), bukan hanya clip di
   root — `ImportMedia` menaruh item di folder yang sedang aktif.
+- `resolve_delete_timeline_item` adalah satu-satunya operasi edit timeline yang
+  didukung API Resolve scripting (`Timeline.DeleteClips`). Resolve tidak
+  menyediakan API untuk move/trim/split item in-place; gunakan `append_to_timeline`
+  dengan `record_frame`/`track_index` untuk menempatkan clip baru, atau edit di UI.
 - `resolve_import_timeline` memanggil `MediaPool.ImportTimelineFromFile(filePath,
   importOptions)` dan mengembalikan nama timeline baru. Resolve mengembalikan
   `None` bila format file tidak didukung atau timeline tidak bisa dibuat; bridge
@@ -414,3 +430,5 @@ npm pack -w @mcp/capcut-server --dry-run
   dan Resolve versi lama tanpa API itu sebagai `resolve.unsupported_api`.
 - `resolve_start_render` meneruskan nilai balik `Project.StartRendering()` apa
   adanya; API mengembalikan `false` bila render tidak bisa dimulai.
+- Belum ada tool status/progress render; keenam tool di atas hanya yang
+  pemanggilan API-nya terverifikasi di `fusionscript.pyi`.

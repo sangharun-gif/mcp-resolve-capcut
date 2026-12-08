@@ -11,22 +11,32 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createHandlers } from "./handlers.js";
 import {
   addClipOutput,
+  doctorOutput,
   addTextOutput,
   addTransitionOutput,
   getDraftInfoOutput,
-  doctorOutput,
   initDraftOutput,
+  exportTimelineOutput,
+  importTimelineOutput,
+  lintOutput,
+  removeSegmentOutput,
+  renderOutput,
   setSpeedOutput,
   setVolumeOutput,
 } from "./outputs.js";
 import {
   addAudioInput,
+  doctorInput,
   addTextInput,
   addTransitionInput,
   addVideoInput,
   getDraftInfoInput,
-  doctorInput,
   initDraftInput,
+  exportTimelineInput,
+  importTimelineInput,
+  lintInput,
+  removeSegmentInput,
+  renderInput,
   setSpeedInput,
   setVolumeInput,
 } from "./schemas.js";
@@ -315,6 +325,134 @@ server.registerTool(
 );
 
 server.registerTool(
+  "capcut_render",
+  {
+    title: "Render a proxy preview",
+    description:
+      "Merender preview proxy (ffmpeg) dari draft untuk verifikasi edit tanpa " +
+      "membuka CapCut. Membungkus `capcut render`. Draft tidak diubah; hanya " +
+      "file preview yang ditulis.",
+    inputSchema: renderInput,
+    outputSchema: renderOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.capcutRender(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "capcut_export_timeline",
+  {
+    title: "Export timeline to OTIO",
+    description:
+      "Mengekspor draft ke OpenTimelineIO (.otio) untuk handoff ke NLE/Resolve. " +
+      "Membungkus `capcut export-timeline`. Draft tidak diubah.",
+    inputSchema: exportTimelineInput,
+    outputSchema: exportTimelineOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.capcutExportTimeline(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "capcut_lint",
+  {
+    title: "Lint a draft",
+    description:
+      "Memeriksa draft (overlap, media hilang, gap, caption, dsb.) dan " +
+      "mengembalikan ringkasan + isu. `fix` dapat memperbaiki otomatis. " +
+      "Membungkus `capcut lint`.",
+    inputSchema: lintInput,
+    outputSchema: lintOutput,
+    annotations: {
+      readOnlyHint: false,
+      // `fix: true` menulis draft, jadi tool ini tidak boleh dianggap aman.
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.capcutLint(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "capcut_remove_segment",
+  {
+    title: "Remove a segment",
+    description:
+      "Menghapus segment dari draft (mutasi draft, dengan snapshot .bak). " +
+      "Membungkus `capcut remove`.",
+    inputSchema: removeSegmentInput,
+    outputSchema: removeSegmentOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.capcutRemoveSegment(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
+  "capcut_import_timeline",
+  {
+    title: "Import an OTIO timeline",
+    description:
+      "Mengimpor file .otio menjadi draft baru (--out) atau append ke draft " +
+      "existing (--into). Membungkus `capcut import-timeline`.",
+    inputSchema: importTimelineInput,
+    outputSchema: importTimelineOutput,
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async (input) => {
+    try {
+      return reply(await handlers.capcutImportTimeline(input));
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
+server.registerTool(
   "capcut_doctor",
   {
     title: "Diagnose setup (capcut-cli, Node)",
@@ -341,4 +479,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[capcut-mcp] server siap (stdio), 9 tool terdaftar");
+console.error("[capcut-mcp] server siap (stdio), 14 tool terdaftar");

@@ -78,13 +78,13 @@ for (const relativePath of requiredBuildFiles) {
   }
 }
 
-const { createBridge: createResolveBridge } = await import(
+const { createBridge: createResolveBridge, killActiveCommands: killActiveResolveCommands } = await import(
   "../packages/resolve-server/dist/resolve-bridge.js"
 );
 const { createHandlers: createResolveHandlers } = await import(
   "../packages/resolve-server/dist/handlers.js"
 );
-const { createBridge: createCapCutBridge } = await import(
+const { createBridge: createCapCutBridge, killActiveCommands } = await import(
   "../packages/capcut-server/dist/capcut-bridge.js"
 );
 const { createHandlers: createCapCutHandlers } = await import(
@@ -106,10 +106,16 @@ async function invokeHandler(handler, args) {
   return handler(args);
 }
 
-function withTimeout(promise, ms) {
+function killActiveTarget(target) {
+  if (target === "capcut") killActiveCommands();
+  else if (target === "resolve") killActiveResolveCommands();
+}
+
+function withTimeout(promise, ms, onTimeout) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => {
+      if (onTimeout) onTimeout();
       const error = new Error("Perintah melebihi batas waktu.");
       error.code = "request_timeout";
       reject(error);
@@ -189,82 +195,184 @@ async function readBody(req) {
   }
 }
 
-const fieldSpecs = {
-  resolve: {
-    resolveImportMedia: { paths: { type: "stringArray", required: true } },
-    resolveAppendToTimeline: { clips: { type: "array", required: true } },
-    resolveApplyLut: {
-      lut_path: { type: "string", required: true },
-      node_index: { type: "number", required: false },
-    },
-    resolveSetRenderJob: {
-      format: { type: "string", required: true },
-      codec: { type: "string", required: true },
-      settings: { type: "object", required: false },
-    },
-    resolveStartRender: { job_ids: { type: "stringArray", required: false } },
-    resolveGetCurrentProject: {},
-    resolveListTimelines: {},
-    resolveSetCurrentTimeline: {
-      index: { type: "number", required: false },
-      name: { type: "string", required: false },
-    },
-  },
-  capcut: {
-    capcutGetDraftInfo: { draft_path: { type: "string", required: true } },
-    capcutInitDraft: {
-      name: { type: "string", required: true },
-      ratio: { type: "string", required: true },
-      width: { type: "number", required: false },
-      height: { type: "number", required: false },
-    },
-    capcutAddVideo: {
-      draft_path: { type: "string", required: true },
-      path: { type: "string", required: true },
-      start_us: { type: "number", required: true },
-      duration_us: { type: "number", required: true },
-      width: { type: "number", required: false },
-      height: { type: "number", required: false },
-      track_name: { type: "string", required: false },
-    },
-    capcutAddAudio: {
-      draft_path: { type: "string", required: true },
-      path: { type: "string", required: true },
-      start_us: { type: "number", required: true },
-      duration_us: { type: "number", required: true },
-      volume: { type: "number", required: false },
-      track_name: { type: "string", required: false },
-    },
-    capcutAddText: {
-      draft_path: { type: "string", required: true },
-      text: { type: "string", required: true },
-      start_us: { type: "number", required: true },
-      duration_us: { type: "number", required: true },
-      font_size: { type: "number", required: false },
-      color: { type: "string", required: false },
-      alignment: { type: "number", required: false },
-      x: { type: "number", required: false },
-      y: { type: "number", required: false },
-      track_name: { type: "string", required: false },
-    },
-    capcutAddTransition: {
-      draft_path: { type: "string", required: true },
-      segment_id: { type: "string", required: true },
-      slug: { type: "string", required: true },
-      duration_us: { type: "number", required: false },
-    },
-    capcutSetSpeed: {
-      draft_path: { type: "string", required: true },
-      segment_id: { type: "string", required: true },
-      multiplier: { type: "number", required: true },
-    },
-    capcutSetVolume: {
-      draft_path: { type: "string", required: true },
-      segment_id: { type: "string", required: true },
-      volume: { type: "number", required: true },
-    },
-  },
+const commandCatalog = {
+  resolve: [
+    { id: "resolveListProjects", label: "Daftar project", fields: [] },
+    { id: "resolveImportMedia", label: "Import media", fields: [
+      { name: "paths", label: "Path file (satu per baris)", type: "textarea", required: true }
+    ]},
+    { id: "resolveAppendToTimeline", label: "Append ke timeline", fields: [
+      { name: "clips", label: "Data clip (JSON)", type: "textarea", required: true }
+    ]},
+    { id: "resolveImportTimeline", label: "Import timeline (AAF/EDL/XML/FCPXML/OTIO)", fields: [
+      { name: "path", label: "Path file timeline", type: "text", required: true },
+      { name: "timeline_name", label: "Nama timeline (opsional)", type: "text" },
+      { name: "import_source_clips", label: "Impor source clip", type: "checkbox", default: true },
+      { name: "source_clips_path", label: "Folder relink media (opsional)", type: "text" },
+      { name: "interlace_processing", label: "Interlace processing (AAF)", type: "checkbox" }
+    ]},
+    { id: "resolveApplyLut", label: "Pasang LUT", fields: [
+      { name: "lut_path", label: "Path file LUT", type: "text", required: true },
+      { name: "node_index", label: "Nomor node", type: "number", default: 1 }
+    ]},
+    { id: "resolveSetRenderJob", label: "Atur render job", fields: [
+      { name: "format", label: "Format", type: "text", required: true },
+      { name: "codec", label: "Codec", type: "text", required: true },
+      { name: "settings", label: "Settings (JSON, opsional)", type: "textarea" }
+    ]},
+    { id: "resolveStartRender", label: "Mulai render", fields: [
+      { name: "job_ids", label: "Job ID (satu per baris, kosong = semua)", type: "textarea" }
+    ]},
+    { id: "resolveGetCurrentProject", label: "Project aktif", fields: [] },
+    { id: "resolveListTimelines", label: "Daftar timeline", fields: [] },
+    { id: "resolveSetCurrentTimeline", label: "Set timeline aktif", fields: [
+      { name: "index", label: "Nomor timeline", type: "number" },
+      { name: "name", label: "Nama timeline", type: "text" }
+    ]},
+    { id: "resolveDeleteTimelineItem", label: "Hapus item timeline", fields: [
+      { name: "item_id", label: "ID item", type: "text", required: true },
+      { name: "dry_run", label: "Dry run", type: "checkbox" }
+    ]},
+    { id: "resolveListTimelineItems", label: "Daftar item timeline", fields: [
+      { name: "track_type", label: "Tipe track", type: "select", options: ["all","video","audio","subtitle"], default: "all" },
+      { name: "track_index", label: "Nomor track", type: "number" }
+    ]},
+    { id: "resolveGetTimelineItem", label: "Detail item timeline", fields: [
+      { name: "item_id", label: "ID item", type: "text", required: true }
+    ]},
+    { id: "resolveGetRenderStatus", label: "Status render", fields: [
+      { name: "job_ids", label: "Job ID (satu per baris, kosong = semua)", type: "textarea" }
+    ]},
+    { id: "resolveCancelRender", label: "Batalkan render", fields: [] },
+    { id: "resolveDoctor", label: "Diagnostik environment", fields: [] },
+  ],
+  capcut: [
+    { id: "capcutGetDraftInfo", label: "Info draft", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true }
+    ]},
+    { id: "capcutInitDraft", label: "Buat draft baru", fields: [
+      { name: "name", label: "Nama project", type: "text", required: true },
+      { name: "ratio", label: "Rasio", type: "select", options: ["16:9","9:16","1:1","4:3","3:4"], default: "16:9" },
+      { name: "width", label: "Lebar (opsional)", type: "number" },
+      { name: "height", label: "Tinggi (opsional)", type: "number" }
+    ]},
+    { id: "capcutAddVideo", label: "Tambah video/gambar", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "path", label: "Path media", type: "text", required: true },
+      { name: "start_us", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+      { name: "duration_us", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
+      { name: "width", label: "Lebar (opsional)", type: "number" },
+      { name: "height", label: "Tinggi (opsional)", type: "number" },
+      { name: "track_name", label: "Nama track", type: "text", default: "video" }
+    ]},
+    { id: "capcutAddAudio", label: "Tambah audio", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "path", label: "Path audio", type: "text", required: true },
+      { name: "start_us", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+      { name: "duration_us", label: "Durasi (detik, 0 = auto)", type: "number", seconds: true, default: 0 },
+      { name: "volume", label: "Volume", type: "number", default: 1 },
+      { name: "track_name", label: "Nama track", type: "text", default: "audio" }
+    ]},
+    { id: "capcutAddText", label: "Tambah teks", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "text", label: "Teks", type: "text", required: true },
+      { name: "start_us", label: "Mulai (detik)", type: "number", seconds: true, required: true },
+      { name: "duration_us", label: "Durasi (detik)", type: "number", seconds: true, required: true },
+      { name: "font_size", label: "Ukuran font", type: "number", default: 8 },
+      { name: "color", label: "Warna (#RRGGBB)", type: "text", default: "#FFFFFF" },
+      { name: "alignment", label: "Perataan", type: "select", options: [0,1,2], default: 1, numeric: true },
+      { name: "x", label: "X (opsional)", type: "number" },
+      { name: "y", label: "Y (opsional)", type: "number" },
+      { name: "track_name", label: "Nama track", type: "text", default: "text" }
+    ]},
+    { id: "capcutAddTransition", label: "Tambah transisi", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "slug", label: "Slug transisi", type: "text", required: true },
+      { name: "duration_us", label: "Durasi (detik, opsional)", type: "number", seconds: true }
+    ]},
+    { id: "capcutSetSpeed", label: "Atur kecepatan", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "multiplier", label: "Pengali kecepatan", type: "number", default: 1 }
+    ]},
+    { id: "capcutSetVolume", label: "Atur volume", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "volume", label: "Volume", type: "number", default: 1 }
+    ]},
+    { id: "capcutRender", label: "Render preview", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "output_path", label: "Output path", type: "text" },
+      { name: "start_us", label: "Mulai (detik)", type: "number", seconds: true },
+      { name: "end_us", label: "Selesai (detik)", type: "number", seconds: true },
+      { name: "scale", label: "Scale", type: "number" },
+      { name: "fps", label: "FPS", type: "number" },
+      { name: "crf", label: "CRF", type: "number" },
+      { name: "video_bitrate", label: "Video bitrate", type: "text" },
+      { name: "burn_captions", label: "Burn captions", type: "checkbox" },
+      { name: "verify", label: "Verify", type: "checkbox" },
+      { name: "dry_run", label: "Dry run", type: "checkbox" }
+    ]},
+    { id: "capcutExportTimeline", label: "Export timeline (OTIO)", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "output_path", label: "Output path", type: "text", required: true },
+      { name: "captions", label: "Captions", type: "select", options: ["skip","markers"], default: "skip" }
+    ]},
+    { id: "capcutLint", label: "Lint draft", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "max_chars", label: "Max chars/line", type: "number" },
+      { name: "max_cue_secs", label: "Max cue (detik)", type: "number" },
+      { name: "fix", label: "Fix otomatis", type: "checkbox" },
+      { name: "pip", label: "Validasi PIP", type: "checkbox" }
+    ]},
+    { id: "capcutRemoveSegment", label: "Hapus segment", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "keep_track", label: "Pertahankan track", type: "checkbox" },
+      { name: "keep_materials", label: "Pertahankan material", type: "checkbox" },
+      { name: "ripple", label: "Ripple", type: "checkbox" },
+      { name: "ripple_captions", label: "Ripple captions", type: "checkbox" }
+    ]},
+    { id: "capcutImportTimeline", label: "Import timeline (OTIO)", fields: [
+      { name: "otio_path", label: "Path OTIO", type: "text", required: true },
+      { name: "output_path", label: "Output path (baru)", type: "text" },
+      { name: "into_path", label: "Into path (existing)", type: "text" },
+      { name: "template_path", label: "Template path", type: "text" }
+    ]},
+    { id: "capcutDoctor", label: "Diagnostik environment", fields: [] },
+  ],
 };
+
+function buildFieldSpecs(catalog) {
+  const out = { resolve: {}, capcut: {} };
+  for (const prog of ["resolve", "capcut"]) {
+    for (const cmd of catalog[prog]) {
+      const spec = {};
+      for (const f of cmd.fields) {
+        let type = f.type;
+        if (type === "textarea") {
+          if (f.name === "paths" || f.name === "job_ids") type = "stringArray";
+          else if (f.name === "clips") type = "array";
+          else if (f.name === "settings") type = "object";
+          else type = "string";
+        } else if (type === "text") {
+          type = "string";
+        } else if (type === "select") {
+          type = typeof f.options?.[0] === "number" ? "number" : "string";
+        } else if (type === "checkbox") {
+          type = "boolean";
+        }
+        spec[f.name] = { type, required: !!f.required };
+      }
+      out[prog][cmd.id] = spec;
+    }
+  }
+  return out;
+}
+
+const fieldSpecs = buildFieldSpecs(commandCatalog);
+
 
 function isFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
@@ -288,6 +396,9 @@ function validateRequest(target, command, args) {
     if (spec.type === "string" && (typeof value !== "string" || value.trim() === "")) {
       throw new Error(`${field} harus berupa teks yang tidak kosong.`);
     }
+    if (spec.type === "boolean" && typeof value !== "boolean") {
+      throw new Error(`${field} harus berupa boolean.`);
+    }
     if (spec.type === "number" && !isFiniteNumber(value)) {
       throw new Error(`${field} harus berupa angka yang valid.`);
     }
@@ -303,15 +414,56 @@ function validateRequest(target, command, args) {
   }
 }
 
+const SMART_DEFAULTS = {
+  capcutRender: { fps: "fps" },
+};
+
+function applySmartDefaultsFromInfo(command, args, info) {
+  const mapping = SMART_DEFAULTS[command];
+  if (!mapping || !args || typeof args !== "object" || Array.isArray(args) || !info) return args;
+  let next = args;
+  for (const [field, infoKey] of Object.entries(mapping)) {
+    if (next[field] === undefined && isFiniteNumber(info[infoKey])) {
+      if (next === args) next = { ...args };
+      next[field] = info[infoKey];
+    }
+  }
+  return next;
+}
+
+async function applyCapCutSmartDefaults(command, args) {
+  if (!SMART_DEFAULTS[command] || !args || typeof args !== "object" || Array.isArray(args) || typeof args.draft_path !== "string") {
+    return args;
+  }
+  // Jangan fetch metadata bila semua default yang relevan sudah ada.
+  if (command === "capcutRender" && args.fps !== undefined) return args;
+  try {
+    const info = await capcutHandlers.capcutGetDraftInfo({ draft_path: args.draft_path });
+    return applySmartDefaultsFromInfo(command, args, info);
+  } catch {
+    // Metadata draft tidak tersedia: biarkan perintah berjalan dengan default CLI.
+    return args;
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === "/" || req.url === "/index.html") {
       const html = await readFile(join(root, "index.html"), "utf8");
-      const htmlWithToken = html.includes("</head>")
-        ? html.replace("</head>", `<meta name="csrf-token" content="${csrfToken}"></head>`)
-        : `<meta name="csrf-token" content="${csrfToken}">${html}`;
+      const catalogScript = `<script>window.__COMMAND_CATALOG__=${JSON.stringify(commandCatalog)};</script><script>window.__SMART_DEFAULTS__=${JSON.stringify(SMART_DEFAULTS)};</script>`;
+      const htmlWithCatalog = html.includes("</head>")
+        ? html.replace("</head>", `${catalogScript}</head>`)
+        : `${catalogScript}${html}`;
+      const htmlWithToken = htmlWithCatalog.includes("</head>")
+        ? htmlWithCatalog.replace("</head>", `<meta name="csrf-token" content="${csrfToken}"></head>`)
+        : `<meta name="csrf-token" content="${csrfToken}">${htmlWithCatalog}`;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(htmlWithToken);
+      return;
+    }
+
+    if (req.url === "/api/commands" && req.method === "GET") {
+      sendJson(res, 200, commandCatalog);
       return;
     }
 
@@ -334,7 +486,11 @@ const server = http.createServer(async (req, res) => {
       }
       inFlight.add("resolve");
       try {
-        await withTimeout(invokeHandler(resolveHandlers.resolveListProjects, {}), COMMAND_TIMEOUT_MS);
+        await withTimeout(
+          invokeHandler(resolveHandlers.resolveListProjects, {}),
+          COMMAND_TIMEOUT_MS,
+          () => killActiveTarget("resolve"),
+        );
         sendJson(res, 200, { ok: true });
       } catch {
         sendJson(res, 200, { ok: false });
@@ -355,7 +511,12 @@ const server = http.createServer(async (req, res) => {
       }
       const target = body?.server;
       const command = body?.command;
-      const args = body?.args === undefined ? {} : body.args;
+      let args = body?.args === undefined ? {} : body.args;
+
+      // Smart defaults dari metadata draft untuk perintah CapCut: isi field
+      // opsional yang kosong dari capcut_get_draft_info, tanpa menimpa input
+      // pengguna.
+      args = await applyCapCutSmartDefaults(command, args);
       if (target !== "resolve" && target !== "capcut") {
         sendJson(res, 400, { ok: false, error: "Program tidak valid." });
         return;
@@ -366,16 +527,33 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { ok: false, error: error.message });
         return;
       }
-      if (inFlight.has(target)) {
+      // Pembatalan render Resolve harus bisa berjalan saat command Resolve lain
+      // masih menunggu, karena itulah saat render perlu dihentikan.
+      const isResolveCancel = target === "resolve" && command === "resolveCancelRender";
+      if (!isResolveCancel && inFlight.has(target)) {
         sendJson(res, 409, { ok: false, error: "Perintah lain sedang berjalan. Coba lagi." });
         return;
       }
       const handlers = target === "resolve" ? resolveHandlers : capcutHandlers;
-      inFlight.add(target);
+      if (!isResolveCancel) inFlight.add(target);
+      let cancelled = false;
+      const abortHandler = () => {
+        cancelled = true;
+        killActiveTarget(target);
+      };
+      req.on("close", () => {
+        if (!res.writableEnded) abortHandler();
+      });
       try {
-        const result = await withTimeout(invokeHandler(handlers[command], args), COMMAND_TIMEOUT_MS);
+        const result = await withTimeout(
+          invokeHandler(handlers[command], args),
+          COMMAND_TIMEOUT_MS,
+          () => killActiveTarget(target),
+        );
+        if (cancelled) return;
         sendJson(res, 200, { ok: true, result });
       } catch (error) {
+        if (cancelled) return;
         const status = statusForError(error);
         sendJson(res, status, {
           ok: false,
@@ -383,7 +561,7 @@ const server = http.createServer(async (req, res) => {
           code: error?.code,
         });
       } finally {
-        inFlight.delete(target);
+        if (!isResolveCancel) inFlight.delete(target);
       }
       return;
     }

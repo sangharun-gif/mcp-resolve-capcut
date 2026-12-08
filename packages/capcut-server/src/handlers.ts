@@ -2,9 +2,14 @@ import type {
   AddAudioInput,
   AddTextInput,
   AddTransitionInput,
+  ExportTimelineInput,
+  ImportTimelineInput,
+  LintInput,
+  RemoveSegmentInput,
   AddVideoInput,
   GetDraftInfoInput,
   InitDraftInput,
+  RenderInput,
   SetSpeedInput,
   SetVolumeInput,
 } from "./schemas.js";
@@ -47,6 +52,26 @@ export function createHandlers(bridge: CapCutBridge) {
 
     async capcutSetVolume(input: SetVolumeInput) {
       return bridge.setVolume(input);
+    },
+
+    async capcutRender(input: RenderInput) {
+      return bridge.render(input);
+    },
+
+    async capcutExportTimeline(input: ExportTimelineInput) {
+      return bridge.exportTimeline(input);
+    },
+
+    async capcutLint(input: LintInput) {
+      return bridge.lint(input);
+    },
+
+    async capcutRemoveSegment(input: RemoveSegmentInput) {
+      return bridge.removeSegment(input);
+    },
+
+    async capcutImportTimeline(input: ImportTimelineInput) {
+      return bridge.importTimeline(input);
     },
 
     async capcutDoctor() {

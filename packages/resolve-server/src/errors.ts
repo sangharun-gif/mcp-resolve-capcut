@@ -36,6 +36,8 @@ export const RESOLVE_ERROR_CODES = [
   // Editing timeline.
   "resolve.timeline_import_failed",
   "resolve.unsupported_api",
+  "resolve.timeline_item_not_found",
+  "resolve.edit_failed",
   // Argumen request.
   "resolve.invalid_request",
   // Kesalahan di luar dugaan.

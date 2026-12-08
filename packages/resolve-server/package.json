@@ -1,7 +1,7 @@
 {
   "name": "@mcp/resolve-server",
   "version": "0.1.1",
-  "description": "MCP server for DaVinci Resolve with 11 task-oriented tools.",
+  "description": "MCP server for DaVinci Resolve with 15 task-oriented tools.",
   "private": false,
   "type": "module",
   "main": "dist/index.js",

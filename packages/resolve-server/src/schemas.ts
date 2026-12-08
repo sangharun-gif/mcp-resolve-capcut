@@ -185,6 +185,42 @@ export type GetCurrentProjectInput = Record<string, never>;
 export type ListTimelinesInput = Record<string, never>;
 export type SetCurrentTimelineInput = z.infer<typeof setCurrentTimelineSchema>;
 
+/** resolve_delete_timeline_item */
+export const deleteTimelineItemInput = {
+  item_id: z.string().min(1).describe("UniqueId TimelineItem yang akan dihapus dari timeline."),
+  dry_run: z.boolean().optional().describe("Jika true, kembalikan rencana tanpa mutasi."),
+};
+
+export const deleteTimelineItemSchema = z.object(deleteTimelineItemInput);
+
+export type DeleteTimelineItemInput = z.infer<typeof deleteTimelineItemSchema>;
+
+/** resolve_list_timeline_items */
+export const listTimelineItemsInput = {
+  track_type: z
+    .enum(["video", "audio", "subtitle", "all"])
+    .optional()
+    .describe("Filter track type. Default all."),
+  track_index: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("1-based track index (use with a single track_type)."),
+};
+
+export const listTimelineItemsSchema = z.object(listTimelineItemsInput);
+
+/** resolve_get_timeline_item */
+export const getTimelineItemInput = {
+  item_id: z.string().min(1).describe("TimelineItem unique id."),
+};
+
+export const getTimelineItemSchema = z.object(getTimelineItemInput);
+
+export type ListTimelineItemsInput = z.infer<typeof listTimelineItemsSchema>;
+export type GetTimelineItemInput = z.infer<typeof getTimelineItemSchema>;
+
 /**
  * resolve_get_render_status — GetRenderJobStatus()/GetRenderJobList().
  * `wait` mem-polling di sisi MCP sampai semua job terminal; progress dan ETA
@@ -222,9 +258,15 @@ export const getRenderStatusInput = {
 
 export const getRenderStatusSchema = z.object(getRenderStatusInput);
 
+/** resolve_cancel_render */
+export const cancelRenderInput = {};
+
+export const cancelRenderSchema = z.object(cancelRenderInput);
+
 /** resolve_doctor — diagnostik read-only, tanpa parameter. */
 export const doctorInput = {};
 export const doctorSchema = z.object(doctorInput);
 export type DoctorInput = z.infer<typeof doctorSchema>;
 
 export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;
+export type CancelRenderInput = z.infer<typeof cancelRenderSchema>;

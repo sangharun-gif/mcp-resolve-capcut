@@ -144,6 +144,24 @@ test("bridge CapCut menyerialkan command per draft", async (t) => {
       assert.equal(results[1].status, "fulfilled");
       assert.deepEqual(await marks(), ["S", "E", "S", "E"]);
     });
+
+    await t.test("removeSegment ikut antrean draft yang sama", async () => {
+      await writeFile(logPath, "");
+      await Promise.all([
+        volume(DRAFT_A, 0.4),
+        bridge.removeSegment({ draft_path: DRAFT_A, segment_id: SEG }),
+      ]);
+      assert.deepEqual(await marks(), ["S", "E", "S", "E"]);
+    });
+
+    await t.test("importTimeline ke draft existing ikut antrean", async () => {
+      await writeFile(logPath, "");
+      await Promise.all([
+        volume(DRAFT_A, 0.4),
+        bridge.importTimeline({ otio_path: "/tmp/timeline.otio", into_path: DRAFT_A }),
+      ]);
+      assert.deepEqual(await marks(), ["S", "E", "S", "E"]);
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -15,12 +15,12 @@ const servers = [
   {
     name: "resolve-mcp",
     entry: "packages/resolve-server/dist/index.js",
-    expected: 12,
+    expected: 16,
   },
   {
     name: "capcut-mcp",
     entry: "packages/capcut-server/dist/index.js",
-    expected: 9,
+    expected: 14,
   },
 ];
 

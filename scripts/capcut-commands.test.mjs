@@ -33,11 +33,13 @@ if (response === undefined) {
   process.stderr.write(JSON.stringify({ error: "unexpected command: " + argv.join(" ") }));
   process.exit(1);
 }
+const { exitCode, ...body } = response;
 if (response.error !== undefined) {
   process.stderr.write(JSON.stringify({ error: response.error }));
-  process.exit(1);
+  process.exit(exitCode ?? 1);
 }
-process.stdout.write(JSON.stringify(response));
+process.stdout.write(JSON.stringify(body));
+process.exit(exitCode ?? 0);
 `;
 
 const initOutput = {
@@ -109,6 +111,65 @@ const defaultTransitionOutput = { ...transitionOutput, duration_us: 466_666 };
 const speedOutput = { ok: true, id: SEG, old_speed: 1, new_speed: 1.5 };
 
 const volumeOutput = { ok: true, id: SEG, old_volume: 1, new_volume: 0.42 };
+
+const renderOutput = {
+  ok: true,
+  executed: true,
+  output: "/tmp/preview.mp4",
+  width: 960,
+  height: 540,
+  fps: 30,
+  videoSegments: 1,
+  audioSegments: 0,
+  textOverlays: 1,
+  overlaySegments: 0,
+  skipped: [],
+  caption_fonts: { from_draft: 1, default: 0 },
+  quality: { mode: "crf", crf: 28 },
+  fidelity: { faithful: true, dropped: {}, checked: [] },
+  verification: { verified: true, within_tolerance: true },
+};
+
+const exportTimelineOutput = {
+  ok: true,
+  out: "/tmp/out.otio",
+  tracks: 2,
+  clips: 3,
+  gaps: 0,
+  skipped: [],
+};
+
+const lintOutput = {
+  ok: true,
+  summary: { errors: 0, warnings: 1, info: 0 },
+  issues: [],
+};
+
+const removeOutput = {
+  ok: true,
+  removed_segment_id: SEG,
+  track_id: "419887d2-a7a8-483d-8868-2930281752f7",
+  track_name: "video",
+  track_type: "video",
+  track_removed: false,
+  materials_removed: 1,
+  materials_by_type: { videos: 1 },
+  duration_before_us: 4_000_000,
+  duration_after_us: 1_500_000,
+};
+
+const importTimelineOutput = {
+  ok: true,
+  mode: "out",
+  draft_path: "/tmp/newdraft",
+  file_path: "/tmp/newdraft/draft_content.json",
+  tracks: 2,
+  clips: 3,
+  gaps: 0,
+  placeholders: [],
+  duration_us: 4_000_000,
+  skipped: [],
+};
 
 const scenarios = [
   {
@@ -263,6 +324,87 @@ const scenarios = [
       bridge.setVolume({ draft_path: DRAFT, segment_id: SEG, volume: 0.42 }),
   },
   {
+    name: "render meneruskan opsi dan range µs ke ms",
+    argv: [
+      "render",
+      DRAFT,
+      "--out",
+      "/tmp/preview.mp4",
+      "--start",
+      "1500ms",
+      "--end",
+      "4000ms",
+      "--scale",
+      "0.5",
+      "--fps",
+      "30",
+      "--crf",
+      "28",
+      "--burn-captions",
+      "--verify",
+    ],
+    output: renderOutput,
+    invoke: (bridge) =>
+      bridge.render({
+        draft_path: DRAFT,
+        output_path: "/tmp/preview.mp4",
+        start_us: 1_500_000,
+        end_us: 4_000_000,
+        scale: 0.5,
+        fps: 30,
+        crf: 28,
+        burn_captions: true,
+        verify: true,
+      }),
+  },
+  {
+    name: "exportTimeline meneruskan output dan captions",
+    argv: ["export-timeline", DRAFT, "--out", "/tmp/out.otio", "--captions", "markers"],
+    output: exportTimelineOutput,
+    invoke: (bridge) =>
+      bridge.exportTimeline({
+        draft_path: DRAFT,
+        output_path: "/tmp/out.otio",
+        captions: "markers",
+      }),
+  },
+  {
+    name: "lint meneruskan opsi dan mengizinkan exit code 2",
+    argv: ["lint", DRAFT, "--max-chars", "20", "--no-probe", "--pip"],
+    output: lintOutput,
+    exitCode: 2,
+    invoke: (bridge) =>
+      bridge.lint({
+        draft_path: DRAFT,
+        max_chars: 20,
+        pip: true,
+        no_probe: true,
+      }),
+  },
+  {
+    name: "removeSegment meneruskan flag mutasi",
+    argv: ["remove", DRAFT, SEG, "--keep-track", "--ripple"],
+    output: removeOutput,
+    invoke: (bridge) =>
+      bridge.removeSegment({
+        draft_path: DRAFT,
+        segment_id: SEG,
+        keep_track: true,
+        ripple: true,
+      }),
+  },
+  {
+    name: "importTimeline meneruskan out dan template",
+    argv: ["import-timeline", "/tmp/timeline.otio", "--out", "/tmp/newdraft", "--template", "/tmp/tpl"],
+    output: importTimelineOutput,
+    invoke: (bridge) =>
+      bridge.importTimeline({
+        otio_path: "/tmp/timeline.otio",
+        output_path: "/tmp/newdraft",
+        template_path: "/tmp/tpl",
+      }),
+  },
+  {
     name: "error CLI diteruskan sebagai Error",
     argv: ["speed", DRAFT, SEG, "0"],
     error: "Speed must be a positive number",
@@ -284,7 +426,9 @@ await writeFile(
     Object.fromEntries(
       scenarios.map((scenario) => [
         scenario.argv.join(" "),
-        scenario.output ?? { error: scenario.error },
+        scenario.error !== undefined
+          ? { error: scenario.error, exitCode: scenario.exitCode ?? 1 }
+          : { ...scenario.output, exitCode: scenario.exitCode },
       ]),
     ),
   ),
@@ -298,7 +442,7 @@ process.env.CAPCUT_TEST_RESPONSES = responsesPath;
 const { createBridge } = await import(pathToFileURL(capcutBridgePath).href);
 const bridge = createBridge();
 
-test("bridge CapCut memetakan 8 tool ke argv capcut-cli", async (t) => {
+test("bridge CapCut memetakan 11 tool ke argv capcut-cli", async (t) => {
   try {
     for (const scenario of scenarios) {
       await t.test(scenario.name, async () => {

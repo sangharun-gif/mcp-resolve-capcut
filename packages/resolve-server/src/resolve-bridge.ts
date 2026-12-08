@@ -27,7 +27,7 @@
  * mengembalikan pesan error yang jelas, bukan hasil palsu.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,6 +52,25 @@ const RESOLVE_TIMEOUT_MS = (() => {
 
 /** Batas ukuran stdout/stderr sebelum proses dihentikan. */
 const RESOLVE_MAX_BUFFER = 8 * 1024 * 1024;
+
+/** Helper Python yang sedang berjalan; dipakai untuk pembersihan saat timeout/pembatalan. */
+const activeChildren = new Set<ChildProcess>();
+
+/** Hentikan semua helper yang masih berjalan beserta prosesnya. */
+export function killActiveCommands(): number {
+  let alive = 0;
+  for (const child of activeChildren) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    alive += 1;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Sudah berhenti.
+    }
+  }
+  activeChildren.clear();
+  return alive;
+}
 
 export interface ResolveBridge {
   /** ProjectManager.GetProjectListInCurrentFolder() -> List[str] */
@@ -84,8 +103,23 @@ export interface ResolveBridge {
   /** Project.SetCurrentTimeline(timeline) -> bool */
   setCurrentTimeline(input: SetCurrentTimelineInput): Promise<SetCurrentTimelineResult>;
 
+  /** Timeline edit: delete item. */
+  deleteTimelineItem(input: DeleteTimelineItemInput): Promise<DeleteTimelineItemResult>;
+
   /** Render: status job. */
   getRenderStatus(jobIds?: string[]): Promise<GetRenderStatusResult>;
+
+  /** Render: cancel. */
+  cancelRender(): Promise<CancelRenderResult>;
+
+  /** Timeline: list items. */
+  listTimelineItems(
+    trackType?: string,
+    trackIndex?: number,
+  ): Promise<ListTimelineItemsResult>;
+
+  /** Timeline: get item. */
+  getTimelineItem(itemId: string): Promise<GetTimelineItemResult>;
 
   /** Diagnostics read-only: Python, modul Resolve, Resolve berjalan, project terbuka. */
   doctor(): Promise<ResolveDoctorResult>;
@@ -190,6 +224,18 @@ export interface SetCurrentTimelineResult {
   name: string;
 }
 
+export interface DeleteTimelineItemInput {
+  item_id: string;
+  dry_run?: boolean;
+}
+
+export interface DeleteTimelineItemResult {
+  ok: true;
+  item_id: string;
+  dry_run?: boolean;
+  snapshot?: { project: string; timestamp: string };
+}
+
 export interface RenderJobStatus {
   job_id: string;
   status: string;
@@ -209,6 +255,41 @@ export interface GetRenderStatusResult {
   jobs: RenderJobStatus[];
   count: number;
   errors: RenderStatusError[];
+}
+
+export interface CancelRenderResult {
+  ok: true;
+  stopped: boolean;
+}
+
+export interface TimelineItemSummary {
+  item_id: string;
+  name: string;
+  track_type: string;
+  track_index: number;
+  start_frame: number;
+  end_frame: number;
+  duration: number;
+  media_pool_item_id?: string;
+  enabled?: boolean;
+}
+
+export interface TimelineItemDetail extends TimelineItemSummary {
+  color?: string;
+  clip_color?: string;
+  left_offset?: number;
+  right_offset?: number;
+}
+
+export interface ListTimelineItemsResult {
+  ok: true;
+  items: TimelineItemSummary[];
+  count: number;
+}
+
+export interface GetTimelineItemResult {
+  ok: true;
+  item: TimelineItemDetail;
 }
 
 export interface ResolveDoctorResult {
@@ -309,6 +390,10 @@ function invoke<T>(request: BridgeRequest): Promise<T> {
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
+
+    activeChildren.add(child);
+    child.once("close", () => activeChildren.delete(child));
+    child.once("error", () => activeChildren.delete(child));
 
     const stdout: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
     const stderr: { chunks: Buffer[]; bytes: number } = { chunks: [], bytes: 0 };
@@ -470,10 +555,35 @@ export function createBridge(): ResolveBridge {
         ...(input.name !== undefined ? { name: input.name } : {}),
       }),
 
+    deleteTimelineItem: (input) =>
+      invoke<DeleteTimelineItemResult>({
+        op: "delete_timeline_item",
+        item_id: input.item_id,
+        ...(input.dry_run !== undefined ? { dry_run: input.dry_run } : {}),
+      }),
+
     getRenderStatus: (jobIds) =>
       invoke<GetRenderStatusResult>({
         op: "get_render_status",
         ...(jobIds !== undefined ? { job_ids: jobIds } : {}),
+      }),
+
+    cancelRender: () =>
+      invoke<CancelRenderResult>({
+        op: "cancel_render",
+      }),
+
+    listTimelineItems: (trackType, trackIndex) =>
+      invoke<ListTimelineItemsResult>({
+        op: "list_timeline_items",
+        ...(trackType !== undefined ? { track_type: trackType } : {}),
+        ...(trackIndex !== undefined ? { track_index: trackIndex } : {}),
+      }),
+
+    getTimelineItem: (itemId) =>
+      invoke<GetTimelineItemResult>({
+        op: "get_timeline_item",
+        item_id: itemId,
       }),
 
     doctor: () => invoke<ResolveDoctorResult>({ op: "doctor" }),

@@ -100,6 +100,8 @@ const READ_ONLY_TOOLS = new Set([
   "resolve_get_current_project",
   "resolve_list_timelines",
   "resolve_get_render_status",
+  "resolve_list_timeline_items",
+  "resolve_get_timeline_item",
   "resolve_doctor",
   "capcut_doctor",
 ]);
@@ -227,8 +229,8 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
 
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
-    { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 9 },
-    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 12 },
+    { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 14 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 16 },
   ];
 
   try {
@@ -257,6 +259,13 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
             );
             if (hints.readOnlyHint) {
               assert.equal(hints.destructiveHint, false, `${tool.name}: tool baca tidak destructive`);
+            }
+            if (tool.name === "capcut_lint") {
+              assert.equal(
+                hints.destructiveHint,
+                true,
+                "capcut_lint: fix=true menulis draft, jadi destructive",
+              );
             }
             assert.equal(tool.outputSchema?.type, "object", `${tool.name}: outputSchema bukan objek`);
             assert.ok(

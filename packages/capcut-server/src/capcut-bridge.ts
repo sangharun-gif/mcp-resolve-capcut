@@ -61,6 +61,19 @@ const CAPCUT_TIMEOUT_MS = (() => {
   return Number.isFinite(raw) && raw > 0 ? raw : 60_000;
 })();
 
+/** Batas waktu render (default 10 menit); override lewat env CAPCUT_RENDER_TIMEOUT_MS, lalu CAPCUT_TIMEOUT_MS bila diset. */
+const RENDER_TIMEOUT_MS = (() => {
+  if (process.env.CAPCUT_RENDER_TIMEOUT_MS) {
+    const raw = Number(process.env.CAPCUT_RENDER_TIMEOUT_MS);
+    if (Number.isFinite(raw) && raw > 0) return raw;
+  }
+  if (process.env.CAPCUT_TIMEOUT_MS) {
+    const raw = Number(process.env.CAPCUT_TIMEOUT_MS);
+    if (Number.isFinite(raw) && raw > 0) return raw;
+  }
+  return 600_000;
+})();
+
 export interface CapCutBridge {
   getDraftInfo(input: GetDraftInfoSpec): Promise<DraftInfoResult>;
   initDraft(input: InitDraftSpec): Promise<InitDraftResult>;
@@ -70,6 +83,11 @@ export interface CapCutBridge {
   addTransition(input: AddTransitionSpec): Promise<AddTransitionResult>;
   setSpeed(input: SetSpeedSpec): Promise<SetSpeedResult>;
   setVolume(input: SetVolumeSpec): Promise<SetVolumeResult>;
+  render(input: RenderSpec): Promise<RenderResult>;
+  exportTimeline(input: ExportTimelineSpec): Promise<ExportTimelineResult>;
+  lint(input: LintSpec): Promise<LintResult>;
+  removeSegment(input: RemoveSegmentSpec): Promise<RemoveSegmentResult>;
+  importTimeline(input: ImportTimelineSpec): Promise<ImportTimelineResult>;
 }
 
 export interface GetDraftInfoSpec {
@@ -249,6 +267,138 @@ export interface SetVolumeResult {
   new_volume: number;
 }
 
+export interface RenderSpec {
+  draft_path: string;
+  output_path?: string;
+  start_us?: number;
+  end_us?: number;
+  scale?: number;
+  fps?: number;
+  encoder?: string;
+  crf?: number;
+  video_bitrate?: string;
+  audio_track?: number;
+  audio_channel?: "left" | "right" | "mix";
+  burn_captions?: boolean;
+  soft_captions?: boolean;
+  all_video_tracks?: boolean;
+  strict?: boolean;
+  verify?: boolean;
+  dry_run?: boolean;
+  ffmpeg_cmd?: string;
+  ffprobe_cmd?: string;
+}
+
+export interface RenderResult {
+  ok: boolean;
+  executed: boolean;
+  output: string;
+  width: number;
+  height: number;
+  fps: number;
+  videoSegments: number;
+  audioSegments: number;
+  textOverlays: number;
+  overlaySegments: number;
+  skipped: { segmentId: string; reason: string }[];
+  caption_fonts?: { from_draft: number; default: number };
+  quality: { mode: string; crf?: number; bitrate?: string };
+  fidelity: unknown;
+  verification?: unknown;
+  audio_sources?: unknown;
+  source_range?: { start_us: number; end_us: number; duration_us: number };
+  softCaptions?: unknown;
+}
+
+export interface ExportTimelineSpec {
+  draft_path: string;
+  output_path: string;
+  captions?: "skip" | "markers";
+}
+
+export interface ExportTimelineResult {
+  ok: boolean;
+  out: string;
+  tracks: number;
+  clips: number;
+  gaps: number;
+  captions?: number;
+  skipped: { track: string; type: string; reason: string }[];
+}
+
+export interface LintSpec {
+  draft_path: string;
+  max_chars?: number;
+  max_cue_secs?: number;
+  min_gap_ms?: number;
+  max_cps?: number;
+  safe_area?: number;
+  safe_platform?: string;
+  no_check_paths?: boolean;
+  fix?: boolean;
+  frame_grid?: boolean;
+  no_probe?: boolean;
+  max_still_secs?: number;
+  max_shot_secs?: number;
+  min_silent_secs?: number;
+  pip?: boolean;
+  ffprobe_cmd?: string;
+}
+
+export interface LintResult {
+  ok: boolean;
+  fixed?: unknown[];
+  summary: unknown;
+  issues: unknown[];
+  pip_report?: unknown;
+}
+
+export interface RemoveSegmentSpec {
+  draft_path: string;
+  segment_id: string;
+  keep_track?: boolean;
+  keep_materials?: boolean;
+  ripple?: boolean;
+  ripple_captions?: boolean;
+}
+
+export interface RemoveSegmentResult {
+  ok: boolean;
+  removed_segment_id: string;
+  track_id: string;
+  track_name: string;
+  track_type: string;
+  track_removed: boolean;
+  materials_removed: number;
+  materials_by_type: Record<string, number>;
+  duration_before_us: number;
+  duration_after_us: number;
+  ripple_shifted?: unknown;
+  ripple_captions?: unknown;
+}
+
+export interface ImportTimelineSpec {
+  otio_path: string;
+  output_path?: string;
+  into_path?: string;
+  template_path?: string;
+}
+
+export interface ImportTimelineResult {
+  ok: boolean;
+  mode: string;
+  draft_path: string;
+  file_path: string;
+  tracks: number;
+  clips: number;
+  gaps: number;
+  captions?: number;
+  placeholders: unknown[];
+  duration_us: number;
+  skipped: unknown[];
+  template?: unknown;
+}
+
 const IS_WINDOWS = process.platform === "win32";
 
 /** CLI yang sedang berjalan; dipakai untuk pembersihan saat server keluar. */
@@ -358,14 +508,14 @@ function serializeOnDraft<T>(key: string, task: () => Promise<T>): Promise<T> {
   return current;
 }
 
-function timeoutError(args: string[]): CapCutError {
+function timeoutError(args: string[], timeoutMs: number = CAPCUT_TIMEOUT_MS): CapCutError {
   return new CapCutError(
     "capcut.timeout",
-    `capcut-cli tidak selesai dalam ${CAPCUT_TIMEOUT_MS / 1000} detik dan ` +
+    `capcut-cli tidak selesai dalam ${timeoutMs / 1000} detik dan ` +
       `dihentikan beserta proses turunannya (command: ${commandLabel(args)}). ` +
       `Pastikan draft tidak sedang dikunci (mis. dibuka di CapCut) atau naikkan ` +
-      `batas waktu lewat env CAPCUT_TIMEOUT_MS.`,
-    "Tutup draft di CapCut bila sedang dibuka, atau naikkan env CAPCUT_TIMEOUT_MS.",
+      `batas waktu lewat env CAPCUT_TIMEOUT_MS / CAPCUT_RENDER_TIMEOUT_MS.`,
+    "Tutup draft di CapCut bila sedang dibuka, atau naikkan env CAPCUT_TIMEOUT_MS / CAPCUT_RENDER_TIMEOUT_MS.",
   );
 }
 
@@ -381,7 +531,11 @@ function maxBufferError(args: string[]): CapCutError {
  * Jalankan CLI, tampung stdout, dan bunuh seluruh process tree saat timeout
  * atau output melebihi maxBuffer.
  */
-function execCli(args: string[]): Promise<string> {
+function execCli(
+  args: string[],
+  timeoutMs: number = CAPCUT_TIMEOUT_MS,
+  allowedExitCodes: number[] = [0],
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(CAPCUT_CLI, args, {
       // stdin ditutup: CLI tidak membaca input, dan pipe terbuka bisa membuat
@@ -421,7 +575,7 @@ function execCli(args: string[]): Promise<string> {
       child.stderr?.destroy();
     };
 
-    const timer = setTimeout(() => stop("timeout"), CAPCUT_TIMEOUT_MS);
+    const timer = setTimeout(() => stop("timeout"), timeoutMs);
 
     const capture =
       (buffer: typeof stdoutBuffer) => (chunk: Buffer) => {
@@ -477,7 +631,7 @@ function execCli(args: string[]): Promise<string> {
         return;
       }
       if (timedOut) {
-        reject(timeoutError(args));
+        reject(timeoutError(args, timeoutMs));
         return;
       }
 
@@ -493,7 +647,7 @@ function execCli(args: string[]): Promise<string> {
         );
         return;
       }
-      if (code !== 0) {
+      if (!allowedExitCodes.includes(code ?? -1)) {
         reject(
           new CapCutError(
             "capcut.command_failed",
@@ -518,8 +672,12 @@ function execCli(args: string[]): Promise<string> {
  * di stderr; fallback ke stderr mentah. Timeout, maxBuffer, sinyal, dan stdout
  * non-JSON masing-masing memberi pesan sendiri.
  */
-export async function run<T>(args: string[]): Promise<T> {
-  const stdout = await execCli(args);
+export async function run<T>(
+  args: string[],
+  timeoutMs: number = CAPCUT_TIMEOUT_MS,
+  allowedExitCodes: number[] = [0],
+): Promise<T> {
+  const stdout = await execCli(args, timeoutMs, allowedExitCodes);
   try {
     return JSON.parse(stdout) as T;
   } catch {
@@ -747,6 +905,7 @@ export function createBridge(): CapCutBridge {
     addTransition: (input) => {
       assertSafePath(input.draft_path, "draft_path");
       assertSafeIdentifier(input.segment_id, "segment_id");
+      assertSafeIdentifier(input.slug, "slug");
       const args = ["transition", input.draft_path, input.segment_id, input.slug];
       if (input.duration_us !== undefined) {
         args.push("--duration", cliTime(input.duration_us));
@@ -784,6 +943,120 @@ export function createBridge(): CapCutBridge {
           ]),
         ),
       );
+    },
+
+    render: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      if (input.output_path !== undefined) assertSafePath(input.output_path, "output_path");
+      if (input.ffmpeg_cmd !== undefined) assertSafePath(input.ffmpeg_cmd, "ffmpeg_cmd");
+      if (input.ffprobe_cmd !== undefined) assertSafePath(input.ffprobe_cmd, "ffprobe_cmd");
+      if (input.crf !== undefined && input.video_bitrate !== undefined) {
+        throw new CapCutError(
+          "capcut.invalid_arguments",
+          "render: crf dan video_bitrate saling eksklusif.",
+          "Kirim salah satu, atau tidak keduanya.",
+        );
+      }
+      const args = ["render", input.draft_path];
+      if (input.output_path !== undefined) args.push("--out", input.output_path);
+      if (input.start_us !== undefined) args.push("--start", cliTime(input.start_us));
+      if (input.end_us !== undefined) args.push("--end", cliTime(input.end_us));
+      if (input.scale !== undefined) args.push("--scale", String(input.scale));
+      if (input.fps !== undefined) args.push("--fps", String(input.fps));
+      if (input.encoder !== undefined) args.push("--encoder", input.encoder);
+      if (input.crf !== undefined) args.push("--crf", String(input.crf));
+      if (input.video_bitrate !== undefined) args.push("--video-bitrate", input.video_bitrate);
+      if (input.audio_track !== undefined) args.push("--audio-track", String(input.audio_track));
+      if (input.audio_channel !== undefined) args.push("--audio-channel", input.audio_channel);
+      if (input.burn_captions) args.push("--burn-captions");
+      if (input.soft_captions) args.push("--soft-captions");
+      if (input.all_video_tracks) args.push("--all-video-tracks");
+      if (input.strict) args.push("--strict");
+      if (input.verify) args.push("--verify");
+      if (input.dry_run) args.push("--dry-run");
+      if (input.ffmpeg_cmd !== undefined) args.push("--ffmpeg-cmd", input.ffmpeg_cmd);
+      if (input.ffprobe_cmd !== undefined) args.push("--ffprobe-cmd", input.ffprobe_cmd);
+      return onDraft(input.draft_path, () =>
+        run<RenderResult>(args, RENDER_TIMEOUT_MS),
+      );
+    },
+
+    exportTimeline: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafePath(input.output_path, "output_path");
+      const args = ["export-timeline", input.draft_path, "--out", input.output_path];
+      if (input.captions !== undefined) args.push("--captions", input.captions);
+      return onDraft(input.draft_path, () =>
+        run<ExportTimelineResult>(args),
+      );
+    },
+
+    lint: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      if (input.ffprobe_cmd !== undefined) assertSafePath(input.ffprobe_cmd, "ffprobe_cmd");
+      const args = ["lint", input.draft_path];
+      if (input.max_chars !== undefined) args.push("--max-chars", String(input.max_chars));
+      if (input.max_cue_secs !== undefined) args.push("--max-cue-secs", String(input.max_cue_secs));
+      if (input.min_gap_ms !== undefined) args.push("--min-gap-ms", String(input.min_gap_ms));
+      if (input.max_cps !== undefined) args.push("--max-cps", String(input.max_cps));
+      if (input.safe_area !== undefined) args.push("--safe-area", String(input.safe_area));
+      if (input.safe_platform !== undefined) args.push("--safe-platform", input.safe_platform);
+      if (input.no_check_paths) args.push("--no-check-paths");
+      if (input.fix) args.push("--fix");
+      if (input.frame_grid) args.push("--frame-grid");
+      if (input.no_probe) args.push("--no-probe");
+      if (input.max_still_secs !== undefined) args.push("--max-still-secs", String(input.max_still_secs));
+      if (input.max_shot_secs !== undefined) args.push("--max-shot-secs", String(input.max_shot_secs));
+      if (input.min_silent_secs !== undefined) args.push("--min-silent-secs", String(input.min_silent_secs));
+      if (input.pip) args.push("--pip");
+      if (input.ffprobe_cmd !== undefined) args.push("--ffprobe-cmd", input.ffprobe_cmd);
+      const task = () => run<LintResult>(args, CAPCUT_TIMEOUT_MS, [0, 2]);
+      return input.fix
+        ? onDraft(input.draft_path, () => mutateDraft(input.draft_path, task))
+        : onDraft(input.draft_path, task);
+    },
+
+    removeSegment: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      const args = ["remove", input.draft_path, input.segment_id];
+      if (input.keep_track) args.push("--keep-track");
+      if (input.keep_materials) args.push("--keep-materials");
+      if (input.ripple) args.push("--ripple");
+      if (input.ripple_captions) args.push("--ripple-captions");
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<RemoveSegmentResult>(args)),
+      );
+    },
+
+    importTimeline: (input) => {
+      assertSafePath(input.otio_path, "otio_path");
+      if (input.output_path !== undefined) assertSafePath(input.output_path, "output_path");
+      if (input.into_path !== undefined) assertSafePath(input.into_path, "into_path");
+      if (input.template_path !== undefined) assertSafePath(input.template_path, "template_path");
+      if (!input.output_path && !input.into_path) {
+        throw new CapCutError(
+          "capcut.invalid_arguments",
+          "import-timeline: output_path atau into_path wajib diisi.",
+          "Kirim salah satu.",
+        );
+      }
+      if (input.output_path && input.into_path) {
+        throw new CapCutError(
+          "capcut.invalid_arguments",
+          "import-timeline: output_path dan into_path saling eksklusif.",
+          "Kirim salah satu.",
+        );
+      }
+      const args = ["import-timeline", input.otio_path];
+      if (input.output_path !== undefined) args.push("--out", input.output_path);
+      if (input.into_path !== undefined) args.push("--into", input.into_path);
+      if (input.template_path !== undefined) args.push("--template", input.template_path);
+      const task = () => run<ImportTimelineResult>(args);
+      const intoPath = input.into_path;
+      return intoPath
+        ? onDraft(intoPath, () => mutateDraft(intoPath, task))
+        : task();
     },
   };
 }
