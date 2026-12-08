@@ -14,6 +14,7 @@ import {
   addTextOutput,
   addTransitionOutput,
   getDraftInfoOutput,
+  doctorOutput,
   initDraftOutput,
   setSpeedOutput,
   setVolumeOutput,
@@ -24,6 +25,7 @@ import {
   addTransitionInput,
   addVideoInput,
   getDraftInfoInput,
+  doctorInput,
   initDraftInput,
   setSpeedInput,
   setVolumeInput,
@@ -312,6 +314,31 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  "capcut_doctor",
+  {
+    title: "Diagnose setup (capcut-cli, Node)",
+    description:
+      "Diagnostik read-only: binary capcut-cli (path, versi), dan versi Node. " +
+      "Tidak mengubah state apa pun.",
+    inputSchema: doctorInput,
+    outputSchema: doctorOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      return reply(await handlers.capcutDoctor());
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[capcut-mcp] server siap (stdio), 8 tool terdaftar");
+console.error("[capcut-mcp] server siap (stdio), 9 tool terdaftar");

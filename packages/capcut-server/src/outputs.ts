@@ -124,3 +124,17 @@ export const setVolumeOutput = {
   old_volume: z.number(),
   new_volume: z.number(),
 };
+
+
+export const doctorOutput = {
+  ok: z.boolean(),
+  binary: z.object({
+    available: z.boolean(),
+    path: z.string(),
+    version: z.string().optional(),
+    error: z.string().optional(),
+  }),
+  node: z.object({
+    version: z.string(),
+  }),
+};

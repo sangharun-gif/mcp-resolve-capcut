@@ -9,6 +9,7 @@ import type {
   SetVolumeInput,
 } from "./schemas.js";
 import type { CapCutBridge } from "./capcut-bridge.js";
+import { spawnSync } from "node:child_process";
 
 /**
  * Handler tool. Parameter tool sudah bertipe sama dengan spec bridge, jadi
@@ -46,6 +47,42 @@ export function createHandlers(bridge: CapCutBridge) {
 
     async capcutSetVolume(input: SetVolumeInput) {
       return bridge.setVolume(input);
+    },
+
+    async capcutDoctor() {
+      const bin = process.env.CAPCUT_CLI ?? "capcut";
+      const result = spawnSync(bin, ["--version"], { timeout: 5000, encoding: "utf8" });
+      if (result.error) {
+        const code = (result.error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") {
+          return {
+            ok: false,
+            binary: {
+              available: false,
+              path: bin,
+              error: `Binary capcut tidak ditemukan ("${bin}"). Set env CAPCUT_CLI.`,
+            },
+            node: { version: process.version },
+          };
+        }
+        return {
+          ok: false,
+          binary: { available: false, path: bin, error: result.error.message },
+          node: { version: process.version },
+        };
+      }
+      const version = (result.stdout || result.stderr || "").trim().split(/\r?\n/)[0];
+      const ok = result.status === 0;
+      return {
+        ok,
+        binary: {
+          available: true,
+          path: bin,
+          ...(version ? { version } : {}),
+          ...(ok ? {} : { error: `capcut keluar dengan kode ${result.status ?? "tidak diketahui"}.` }),
+        },
+        node: { version: process.version },
+      };
     },
   };
 }

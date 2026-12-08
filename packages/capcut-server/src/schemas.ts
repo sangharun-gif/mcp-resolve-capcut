@@ -148,3 +148,9 @@ export type AddTextInput = z.infer<z.ZodObject<typeof addTextInput>>;
 export type AddTransitionInput = z.infer<z.ZodObject<typeof addTransitionInput>>;
 export type SetSpeedInput = z.infer<z.ZodObject<typeof setSpeedInput>>;
 export type SetVolumeInput = z.infer<z.ZodObject<typeof setVolumeInput>>;
+
+
+/** capcut_doctor — diagnostik read-only, tanpa parameter. */
+export const doctorInput = {};
+export const doctorSchema = z.object(doctorInput);
+export type DoctorInput = z.infer<typeof doctorSchema>;

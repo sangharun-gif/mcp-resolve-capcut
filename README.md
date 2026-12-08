@@ -326,7 +326,7 @@ scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI pen
 ```bash
 npm install
 npm run build
-npm run smoke          # cek 11 + 8 tool teregistrasi
+npm run smoke          # cek 12 + 9 tool teregistrasi
 npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
 ```
 

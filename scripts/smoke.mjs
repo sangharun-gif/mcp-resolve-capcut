@@ -20,7 +20,7 @@ const servers = [
   {
     name: "capcut-mcp",
     entry: "packages/capcut-server/dist/index.js",
-    expected: 8,
+    expected: 9,
   },
 ];
 

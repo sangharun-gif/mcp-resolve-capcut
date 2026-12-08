@@ -36,8 +36,8 @@ test("web UI health dan meta CSRF", async () => {
   try {
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.equal(health.ok, true);
-    assert.equal(health.resolve.length, 11);
-    assert.equal(health.capcut.length, 8);
+    assert.equal(health.resolve.length, 12);
+    assert.equal(health.capcut.length, 9);
     assert.ok(health.csrfToken);
 
     const html = await (await fetch(baseUrl)).text();
