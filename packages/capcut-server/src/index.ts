@@ -28,6 +28,9 @@ import {
   setPositionOutput,
   setScaleOutput,
   setRotationOutput,
+  capcutEnumsOutput,
+  capcutCatalogueOutput,
+  capcutRestoreOutput,
 } from "./outputs.js";
 import {
   addAudioInput,
@@ -49,6 +52,9 @@ import {
   setPositionInput,
   setScaleInput,
   setRotationInput,
+  enumsInput,
+  catalogueInput,
+  restoreInput,
 } from "./schemas.js";
 import { createBridge, killActiveCommands } from "./capcut-bridge.js";
 import {
@@ -533,6 +539,48 @@ server.registerTool(
 );
 
 server.registerTool(
+  "capcut_enums",
+  {
+    title: "List enum slugs",
+    description: "Mendaftar slug resource (transitions, masks, effects, fonts, filters, bubbles) berdasarkan kategori. Membungkus `capcut enums`.",
+    inputSchema: enumsInput,
+    outputSchema: capcutEnumsOutput,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutEnums(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "capcut_catalogue",
+  {
+    title: "Search resource catalogue",
+    description: "Mencari resource id berdasarkan nama di semua kategori. Membungkus `capcut catalogue`.",
+    inputSchema: catalogueInput,
+    outputSchema: capcutCatalogueOutput,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutCatalogue(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "capcut_restore",
+  {
+    title: "Restore a draft from snapshot",
+    description: "Memulihkan draft dari snapshot .bak/history. Membungkus `capcut restore`.",
+    inputSchema: restoreInput,
+    outputSchema: capcutRestoreOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutRestore(input) as object); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
   "capcut_doctor",
   {
     title: "Diagnose setup (capcut-cli, Node)",
@@ -559,4 +607,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[capcut-mcp] server siap (stdio), 19 tool terdaftar");
+console.error("[capcut-mcp] server siap (stdio), 22 tool terdaftar");

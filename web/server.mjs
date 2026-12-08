@@ -405,6 +405,21 @@ const commandCatalog = {
       { name: "template_path", label: "Template path", type: "text" }
     ]},
     { id: "capcutDoctor", label: "Diagnostik environment", fields: [] },
+    { id: "capcutEnums", label: "Daftar enum", fields: [
+      { name: "category", label: "Kategori", type: "select", options: ["transitions","masks","image_intros","image_outros","image_combos","text_intros","text_outros","text_loop_anims","scene_effects","character_effects","audio_effects","fonts","filters","bubbles"], required: true },
+      { name: "jianying", label: "JianYing", type: "checkbox" }
+    ]},
+    { id: "capcutCatalogue", label: "Cari resource", fields: [
+      { name: "query", label: "Kata kunci", type: "text", required: true },
+      { name: "kind", label: "Kategori (opsional)", type: "select", options: ["transitions","masks","image_intros","image_outros","image_combos","text_intros","text_outros","text_loop_anims","scene_effects","character_effects","audio_effects","fonts","filters","bubbles"] },
+      { name: "limit", label: "Batas hasil", type: "number" },
+      { name: "jianying", label: "JianYing", type: "checkbox" }
+    ]},
+    { id: "capcutRestore", label: "Pulihkan snapshot", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "step", label: "Nomor snapshot", type: "number" },
+      { name: "list", label: "Daftar snapshot", type: "checkbox" }
+    ]},
   ],
 };
 
@@ -547,6 +562,7 @@ const MUTATING_COMMANDS = new Set([
   "capcutSetPosition",
   "capcutSetScale",
   "capcutSetRotation",
+  "capcutRestore",
 ]);
 
 async function auditLog(entry) {

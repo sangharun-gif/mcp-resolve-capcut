@@ -195,6 +195,18 @@ export const removeSegmentOutput = {
   ripple_captions: z.unknown().optional(),
 };
 
+export const capcutEnumsOutput = {
+  items: z.array(z.unknown()),
+};
+
+export const capcutCatalogueOutput = {
+  results: z.array(z.unknown()),
+};
+
+export const capcutRestoreOutput = {
+  ok: z.boolean().optional(),
+};
+
 export const importTimelineOutput = {
   ok: z.boolean(),
   mode: z.string(),

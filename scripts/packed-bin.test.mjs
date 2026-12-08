@@ -11,7 +11,7 @@ import { test } from "node:test";
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const servers = [
   { name: "resolve-mcp", package: "@mcp/resolve-server", expected: 24 },
-  { name: "capcut-mcp", package: "@mcp/capcut-server", expected: 19 },
+  { name: "capcut-mcp", package: "@mcp/capcut-server", expected: 22 },
 ];
 
 function handshake(binPath) {

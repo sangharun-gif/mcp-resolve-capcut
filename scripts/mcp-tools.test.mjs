@@ -105,6 +105,8 @@ const READ_ONLY_TOOLS = new Set([
   "resolve_get_timeline_item",
   "resolve_doctor",
   "capcut_doctor",
+  "capcut_enums",
+  "capcut_catalogue",
 ]);
 
 test("resolve_get_render_status lolos outputSchema lewat tools/call", async () => {
@@ -230,7 +232,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
 
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
-    { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 19 },
+    { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 22 },
     { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 24 },
   ];
 

@@ -328,3 +328,62 @@ export const setRotationInput = {
 };
 export const setRotationSchema = z.object(setRotationInput);
 export type SetRotationInput = z.infer<typeof setRotationSchema>;
+
+export const enumsInput = {
+  category: z
+    .enum([
+      "transitions",
+      "masks",
+      "image_intros",
+      "image_outros",
+      "image_combos",
+      "text_intros",
+      "text_outros",
+      "text_loop_anims",
+      "scene_effects",
+      "character_effects",
+      "audio_effects",
+      "fonts",
+      "filters",
+      "bubbles",
+    ])
+    .describe("Kategori enum yang akan didaftar."),
+  jianying: z.boolean().optional().describe("Gunakan namespace JianYing."),
+};
+export const enumsSchema = z.object(enumsInput);
+export type EnumsInput = z.infer<typeof enumsSchema>;
+
+export const catalogueInput = {
+  query: z.string().min(1).describe("Kata kunci pencarian resource."),
+  kind: z
+    .enum([
+      "transitions",
+      "masks",
+      "image_intros",
+      "image_outros",
+      "image_combos",
+      "text_intros",
+      "text_outros",
+      "text_loop_anims",
+      "scene_effects",
+      "character_effects",
+      "audio_effects",
+      "fonts",
+      "filters",
+      "bubbles",
+    ])
+    .optional()
+    .describe("Filter kategori (opsional)."),
+  limit: z.number().int().min(1).optional().describe("Batas jumlah hasil."),
+  jianying: z.boolean().optional().describe("Gunakan namespace JianYing."),
+};
+export const catalogueSchema = z.object(catalogueInput);
+export type CatalogueInput = z.infer<typeof catalogueSchema>;
+
+export const restoreInput = {
+  draft_path: z.string().min(1).describe("Path draft."),
+  step: z.number().int().min(1).optional().describe("Nomor snapshot yang dipulihkan."),
+  list: z.boolean().optional().describe("Daftar snapshot tanpa mutasi."),
+};
+export const restoreSchema = z.object(restoreInput);
+export type RestoreInput = z.infer<typeof restoreSchema>;

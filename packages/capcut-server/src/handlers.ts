@@ -17,6 +17,9 @@ import type {
   SetPositionInput,
   SetScaleInput,
   SetRotationInput,
+  EnumsInput,
+  CatalogueInput,
+  RestoreInput,
 } from "./schemas.js";
 import type { CapCutBridge } from "./capcut-bridge.js";
 import { spawnSync } from "node:child_process";
@@ -97,6 +100,18 @@ export function createHandlers(bridge: CapCutBridge) {
 
     async capcutImportTimeline(input: ImportTimelineInput) {
       return bridge.importTimeline(input);
+    },
+
+    async capcutEnums(input: EnumsInput) {
+      return { items: await bridge.enums(input) };
+    },
+
+    async capcutCatalogue(input: CatalogueInput) {
+      return { results: await bridge.catalogue(input) };
+    },
+
+    async capcutRestore(input: RestoreInput) {
+      return bridge.restore(input);
     },
 
     async capcutDoctor() {

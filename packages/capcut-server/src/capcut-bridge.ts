@@ -94,6 +94,9 @@ export interface CapCutBridge {
   lint(input: LintSpec): Promise<LintResult>;
   removeSegment(input: RemoveSegmentSpec): Promise<RemoveSegmentResult>;
   importTimeline(input: ImportTimelineSpec): Promise<ImportTimelineResult>;
+  enums(input: CapCutEnumsSpec): Promise<unknown>;
+  catalogue(input: CapCutCatalogueSpec): Promise<unknown>;
+  restore(input: CapCutRestoreSpec): Promise<unknown>;
 }
 
 export interface GetDraftInfoSpec {
@@ -457,6 +460,24 @@ export interface ImportTimelineResult {
   duration_us: number;
   skipped: unknown[];
   template?: unknown;
+}
+
+export interface CapCutEnumsSpec {
+  category: string;
+  jianying?: boolean;
+}
+
+export interface CapCutCatalogueSpec {
+  query: string;
+  kind?: string;
+  limit?: number;
+  jianying?: boolean;
+}
+
+export interface CapCutRestoreSpec {
+  draft_path: string;
+  step?: number;
+  list?: boolean;
 }
 
 const IS_WINDOWS = process.platform === "win32";
@@ -1192,6 +1213,33 @@ export function createBridge(): CapCutBridge {
       return intoPath
         ? onDraft(intoPath, () => mutateDraft(intoPath, task))
         : task();
+    },
+
+    enums: (input) => {
+      const flag = `--${input.category.replace(/_/g, "-")}`;
+      const args = ["enums", flag];
+      if (input.jianying) args.push("--jianying");
+      return run<unknown>(args);
+    },
+
+    catalogue: (input) => {
+      assertSafeIdentifier(input.query, "query");
+      const args = ["catalogue", input.query];
+      if (input.kind !== undefined) args.push("--kind", input.kind);
+      if (input.limit !== undefined) args.push("--limit", String(input.limit));
+      if (input.jianying) args.push("--jianying");
+      return run<unknown>(args);
+    },
+
+    restore: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      const args = ["restore", input.draft_path];
+      if (input.step !== undefined) args.push("--step", String(input.step));
+      if (input.list) args.push("--list");
+      const task = () => run<unknown>(args);
+      return input.list
+        ? onDraft(input.draft_path, task)
+        : onDraft(input.draft_path, () => mutateDraft(input.draft_path, task));
     },
   };
 }

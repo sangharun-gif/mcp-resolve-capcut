@@ -41,7 +41,7 @@ test("web UI health dan meta CSRF", async () => {
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.equal(health.ok, true);
     assert.equal(health.resolve.length, 24);
-    assert.equal(health.capcut.length, 19);
+    assert.equal(health.capcut.length, 22);
     assert.ok(health.csrfToken);
 
     const html = await (await fetch(baseUrl)).text();
@@ -58,7 +58,7 @@ test("web UI diagnostic bundle endpoint", async () => {
     const bundle = await (await fetch(`${baseUrl}/api/diagnostic-bundle`)).json();
     assert.ok(bundle.generated_at);
     assert.equal(bundle.tool_counts.resolve, 24);
-    assert.equal(bundle.tool_counts.capcut, 19);
+    assert.equal(bundle.tool_counts.capcut, 22);
     assert.ok(Array.isArray(bundle.env_keys));
     assert.ok(bundle.resolve_doctor);
     assert.ok(bundle.capcut_doctor);
