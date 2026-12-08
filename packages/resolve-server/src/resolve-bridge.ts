@@ -86,6 +86,9 @@ export interface ResolveBridge {
 
   /** Render: status job. */
   getRenderStatus(jobIds?: string[]): Promise<GetRenderStatusResult>;
+
+  /** Diagnostics read-only: Python, modul Resolve, Resolve berjalan, project terbuka. */
+  doctor(): Promise<ResolveDoctorResult>;
 }
 
 export interface ImportedClip {
@@ -206,6 +209,15 @@ export interface GetRenderStatusResult {
   jobs: RenderJobStatus[];
   count: number;
   errors: RenderStatusError[];
+}
+
+export interface ResolveDoctorResult {
+  python_version: string;
+  python_executable: string;
+  resolve_module: { available: boolean; error?: string; code?: string };
+  resolve_running: { running: boolean; error?: string; code?: string };
+  project_open: { open: boolean; name?: string; error?: string; code?: string };
+  paths: { resolve_script_api: string; modules_exists: boolean };
 }
 
 type BridgeRequest = Record<string, unknown>;
@@ -463,5 +475,7 @@ export function createBridge(): ResolveBridge {
         op: "get_render_status",
         ...(jobIds !== undefined ? { job_ids: jobIds } : {}),
       }),
+
+    doctor: () => invoke<ResolveDoctorResult>({ op: "doctor" }),
   };
 }

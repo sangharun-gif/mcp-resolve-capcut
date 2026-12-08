@@ -132,3 +132,42 @@ export const getRenderStatusOutput = {
     .optional()
     .describe("Hanya ada bila wait = true."),
 };
+
+
+export const doctorOutput = {
+  ok: z.boolean(),
+  python: z.object({
+    available: z.boolean(),
+    path: z.string(),
+    version: z.string().optional(),
+    error: z.string().optional(),
+  }),
+  resolve_module: z.object({
+    available: z.boolean(),
+    error: z.string().optional(),
+    code: z.string().optional(),
+  }),
+  resolve_running: z.object({
+    running: z.boolean(),
+    error: z.string().optional(),
+    code: z.string().optional(),
+  }),
+  project_open: z.object({
+    open: z.boolean(),
+    name: z.string().optional(),
+    error: z.string().optional(),
+    code: z.string().optional(),
+  }),
+  capcut_cli: z.object({
+    available: z.boolean(),
+    path: z.string(),
+    version: z.string().optional(),
+    error: z.string().optional(),
+  }),
+  paths: z
+    .object({
+      resolve_script_api: z.string(),
+      modules_exists: z.boolean(),
+    })
+    .optional(),
+};

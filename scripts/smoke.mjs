@@ -15,7 +15,7 @@ const servers = [
   {
     name: "resolve-mcp",
     entry: "packages/resolve-server/dist/index.js",
-    expected: 11,
+    expected: 12,
   },
   {
     name: "capcut-mcp",

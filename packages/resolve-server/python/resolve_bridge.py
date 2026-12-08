@@ -508,6 +508,70 @@ def _get_render_status(request):
     return {"ok": not errors, "jobs": jobs, "count": len(jobs), "errors": errors}
 
 
+def _doctor(request):
+    """Diagnostik read-only: Python, modul Resolve, Resolve berjalan, project terbuka.
+
+    Tidak melempar BridgeError: setiap bagian dilaporkan sebagai status agar
+    pemanggil bisa melihat mana yang belum siap.
+    """
+    import os
+    import sys
+
+    result = {
+        "python_version": sys.version.split()[0],
+        "python_executable": sys.executable,
+        "resolve_module": {"available": False},
+        "resolve_running": {"running": False},
+        "project_open": {"open": False, "name": None},
+        "paths": {
+            "resolve_script_api": os.environ.get("RESOLVE_SCRIPT_API")
+            or _platform_defaults()[0],
+        },
+    }
+    api = result["paths"]["resolve_script_api"]
+    result["paths"]["modules_exists"] = os.path.isdir(
+        os.path.join(api, "Modules")
+    )
+
+    try:
+        _import_api()
+    except BridgeError as exc:
+        result["resolve_module"] = {
+            "available": False,
+            "error": str(exc),
+            "code": exc.code,
+        }
+        return result
+    result["resolve_module"] = {"available": True}
+
+    try:
+        _resolve()
+    except BridgeError as exc:
+        result["resolve_running"] = {
+            "running": False,
+            "error": str(exc),
+            "code": exc.code,
+        }
+        return result
+    result["resolve_running"] = {"running": True}
+
+    try:
+        project = _project()
+    except BridgeError as exc:
+        result["project_open"] = {
+            "open": False,
+            "error": str(exc),
+            "code": exc.code,
+        }
+        return result
+    name = project.GetName() if hasattr(project, "GetName") else None
+    result["project_open"] = {
+        "open": True,
+        "name": str(name) if name is not None else "",
+    }
+    return result
+
+
 OPERATIONS = {
     "list_projects": _list_projects,
     "import_media": _import_media,
@@ -520,6 +584,7 @@ OPERATIONS = {
     "list_timelines": _list_timelines,
     "set_current_timeline": _set_current_timeline,
     "get_render_status": _get_render_status,
+    "doctor": _doctor,
 }
 
 

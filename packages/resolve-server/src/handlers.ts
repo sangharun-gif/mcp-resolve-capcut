@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+
 import type {
   AppendToTimelineInput,
   ApplyLutInput,
@@ -23,6 +25,34 @@ import { waitForRender } from "./render-wait.js";
  * Handler tool. Setiap handler hanya menerjemahkan parameter tool ke
  * pemanggilan bridge; logika Resolve ada di bridge (helper Python fusionscript).
  */
+function probeCapcutCli(capcutPath: string) {
+  const result = spawnSync(capcutPath, ["--version"], {
+    timeout: 5000,
+    encoding: "utf8",
+  });
+  if (result.error) {
+    const code = (result.error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") {
+      return {
+        available: false,
+        path: capcutPath,
+        error: `Binary capcut tidak ditemukan ("${capcutPath}"). Set env CAPCUT_CLI.`,
+      };
+    }
+    return { available: false, path: capcutPath, error: result.error.message };
+  }
+  const version = (result.stdout || result.stderr || "").trim().split(/\r?\n/)[0];
+  if (result.status !== 0) {
+    return {
+      available: true,
+      path: capcutPath,
+      ...(version ? { version } : {}),
+      error: `capcut keluar dengan kode ${result.status ?? "tidak diketahui"}.`,
+    };
+  }
+  return { available: true, path: capcutPath, ...(version ? { version } : {}) };
+}
+
 export function createHandlers(bridge: ResolveBridge) {
   return {
     async resolveListProjects() {
@@ -111,6 +141,52 @@ export function createHandlers(bridge: ResolveBridge) {
         timeoutMs: timeout_ms,
         pollIntervalMs: poll_interval_ms,
       });
+    },
+
+    async resolveDoctor() {
+      const capcutPath = process.env.CAPCUT_CLI ?? "capcut";
+      const capcutProbe = probeCapcutCli(capcutPath);
+
+      try {
+        const r = await bridge.doctor();
+        return {
+          ok:
+            r.resolve_module.available &&
+            r.resolve_running.running &&
+            r.project_open.open,
+          python: {
+            available: true,
+            path: r.python_executable,
+            version: r.python_version,
+          },
+          resolve_module: r.resolve_module,
+          resolve_running: r.resolve_running,
+          project_open: r.project_open,
+          capcut_cli: capcutProbe,
+          paths: r.paths,
+        };
+      } catch (error) {
+        const shaped =
+          error instanceof ResolveError
+            ? error
+            : new ResolveError(
+                "resolve.internal_error",
+                error instanceof Error ? error.message : String(error),
+              );
+        const pythonAvailable = shaped.code !== "resolve.python_missing";
+        return {
+          ok: false,
+          python: {
+            available: pythonAvailable,
+            path: process.env.RESOLVE_PYTHON ?? "python3",
+            error: shaped.message,
+          },
+          resolve_module: { available: false, error: shaped.message, code: shaped.code },
+          resolve_running: { running: false, error: shaped.message, code: shaped.code },
+          project_open: { open: false, error: shaped.message, code: shaped.code },
+          capcut_cli: capcutProbe,
+        };
+      }
     },
   };
 }

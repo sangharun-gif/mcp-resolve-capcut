@@ -222,4 +222,9 @@ export const getRenderStatusInput = {
 
 export const getRenderStatusSchema = z.object(getRenderStatusInput);
 
+/** resolve_doctor — diagnostik read-only, tanpa parameter. */
+export const doctorInput = {};
+export const doctorSchema = z.object(doctorInput);
+export type DoctorInput = z.infer<typeof doctorSchema>;
+
 export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;

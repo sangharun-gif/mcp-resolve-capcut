@@ -90,6 +90,14 @@ const responses = {
   list_timelines: { timelines: [{ index: 1, name: "Main Timeline" }], count: 1 },
   set_current_timeline: { ok: true, name: "Main Timeline" },
   get_render_status: { ok: true, jobs: [{ job_id: "job-1", status: "Complete", completion_percentage: 100 }], count: 1, errors: [] },
+  doctor: {
+    python_version: "3.11.0",
+    python_executable: "/usr/bin/python3",
+    resolve_module: { available: true },
+    resolve_running: { running: true },
+    project_open: { open: true, name: "Project A" },
+    paths: { resolve_script_api: "/api", modules_exists: true },
+  },
   broken: { error: "Tidak ada timeline aktif di project." },
   garbage: { raw: "bukan json" },
 };
@@ -232,6 +240,12 @@ const scenarios = [
     expected: responses.get_render_status,
     request: { op: "get_render_status", job_ids: ["job-1"] },
     invoke: (bridge) => bridge.getRenderStatus(["job-1"]),
+  },
+  {
+    name: "doctor mengirim payload",
+    expected: responses.doctor,
+    request: { op: "doctor" },
+    invoke: (bridge) => bridge.doctor(),
   },
 ];
 

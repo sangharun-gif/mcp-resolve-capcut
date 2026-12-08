@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 11 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 12 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -16,6 +16,7 @@ import {
   importTimelineOutput,
   getCurrentProjectOutput,
   getRenderStatusOutput,
+  doctorOutput,
   importMediaOutput,
   listProjectsOutput,
   listTimelinesOutput,
@@ -29,6 +30,7 @@ import {
   importTimelineInput,
   getCurrentProjectInput,
   getRenderStatusInput,
+  doctorInput,
   importMediaInput,
   listTimelinesInput,
   setCurrentTimelineInput,
@@ -360,6 +362,32 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  "resolve_doctor",
+  {
+    title: "Diagnose setup (Python, Resolve, project, capcut-cli)",
+    description:
+      "Diagnostik read-only: interpreter Python, modul DaVinciResolveScript, " +
+      "Resolve yang berjalan, project yang terbuka, dan binary capcut-cli. " +
+      "Tidak mengubah state apa pun; dipakai untuk memeriksa kesiapan environment.",
+    inputSchema: doctorInput,
+    outputSchema: doctorOutput,
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      return reply(await handlers.resolveDoctor());
+    } catch (error) {
+      return fail(error);
+    }
+  },
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 11 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 12 tool terdaftar");

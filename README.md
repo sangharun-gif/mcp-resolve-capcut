@@ -4,10 +4,10 @@ Dua server MCP terpisah, total **19 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 11 |
+| DaVinci Resolve | `packages/resolve-server` | 12 |
 | CapCut | `packages/capcut-server` | 8 |
 
-Bridge Resolve **nyata untuk 11 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 12 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -75,7 +75,7 @@ ikut antre, dan error tidak memblokir antrean.
 - `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
   flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
   CLI palsu yang mengembalikan output terverifikasi.
-- `scripts/resolve-commands.test.mjs` — pemetaan 11 tool Resolve ke payload JSON
+- `scripts/resolve-commands.test.mjs` — pemetaan 12 tool Resolve ke payload JSON
   helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
   diisi) dan propagasi error helper, memakai "python" palsu.
 - `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
@@ -121,7 +121,7 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (11)
+### Server Resolve (12)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -136,6 +136,7 @@ dijalankan otomatis oleh harness ini.
 | `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
 | `resolve_set_current_timeline` | `index?`, `name?` (minimal salah satu wajib) | `{ ok, name }` |
 | `resolve_get_render_status` | `job_ids?`, `wait?`, `timeout_ms?`, `poll_interval_ms?` | `{ ok, jobs, count, errors, wait? }` |
+| `resolve_doctor` | – | `{ ok, python, resolve_module, resolve_running, project_open, capcut_cli, paths? }` |
 
 `resolve_get_render_status` mengembalikan `ok: false` dan daftar `errors` bila
 satu atau lebih job gagal; job yang berhasil tetap ada di `jobs`.
@@ -303,7 +304,7 @@ jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
 
 ```
 packages/resolve-server/
-  src/index.ts        # registrasi 11 tool (stdio)
+  src/index.ts        # registrasi 12 tool (stdio)
   src/schemas.ts      # skema parameter (zod)
   src/outputs.ts      # skema output / structuredContent (zod)
   src/handlers.ts     # handler -> bridge
