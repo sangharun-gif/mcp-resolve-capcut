@@ -225,6 +225,15 @@ const commandCatalog = {
     ]},
     { id: "resolveGetCurrentProject", label: "Project aktif", fields: [] },
     { id: "resolveListTimelines", label: "Daftar timeline", fields: [] },
+    { id: "resolveListMediaPoolItems", label: "Daftar media pool", fields: [] },
+    { id: "resolveCreateBin", label: "Buat bin", fields: [
+      { name: "name", label: "Nama bin", type: "text", required: true }
+    ]},
+    { id: "resolveSetMediaMetadata", label: "Set metadata media", fields: [
+      { name: "item_id", label: "ID item", type: "text", required: true },
+      { name: "key", label: "Kunci", type: "text", required: true },
+      { name: "value", label: "Nilai", type: "text", required: true }
+    ]},
     { id: "resolveSetCurrentTimeline", label: "Set timeline aktif", fields: [
       { name: "index", label: "Nomor timeline", type: "number" },
       { name: "name", label: "Nama timeline", type: "text" }
@@ -333,6 +342,29 @@ const commandCatalog = {
       { name: "value", label: "Nilai", type: "number", required: true },
       { name: "easing", label: "Easing", type: "select", options: ["linear","ease-in","ease-out","ease-in-out","hold"] }
     ]},
+    { id: "capcutSetPosition", label: "Set posisi", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "x", label: "X", type: "number", required: true },
+      { name: "y", label: "Y", type: "number", required: true },
+      { name: "time_us", label: "Waktu (µs)", type: "number" },
+      { name: "easing", label: "Easing", type: "select", options: ["linear","ease-in","ease-out","ease-in-out","hold"] }
+    ]},
+    { id: "capcutSetScale", label: "Set skala", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "scale", label: "Skala", type: "number", required: true },
+      { name: "time_us", label: "Waktu (µs)", type: "number" },
+      { name: "easing", label: "Easing", type: "select", options: ["linear","ease-in","ease-out","ease-in-out","hold"] }
+    ]},
+    { id: "capcutSetRotation", label: "Set rotasi", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "degrees", label: "Derajat", type: "number", required: true },
+      { name: "time_us", label: "Waktu (µs)", type: "number" },
+      { name: "easing", label: "Easing", type: "select", options: ["linear","ease-in","ease-out","ease-in-out","hold"] }
+    ]},
+
     { id: "capcutRender", label: "Render preview", fields: [
       { name: "draft_path", label: "Path draft", type: "text", required: true },
       { name: "output_path", label: "Output path", type: "text" },
@@ -491,6 +523,8 @@ const MUTATING_COMMANDS = new Set([
   "resolveDeleteTimeline",
   "resolveDuplicateTimeline",
   "resolveAddTrack",
+  "resolveCreateBin",
+  "resolveSetMediaMetadata",
   "resolveDeleteTrack",
   "resolveImportMedia",
   "resolveImportTimeline",
@@ -510,6 +544,9 @@ const MUTATING_COMMANDS = new Set([
   "capcutSetVolume",
   "capcutSetOpacity",
   "capcutKeyframe",
+  "capcutSetPosition",
+  "capcutSetScale",
+  "capcutSetRotation",
 ]);
 
 async function auditLog(entry) {
