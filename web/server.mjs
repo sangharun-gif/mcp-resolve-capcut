@@ -450,7 +450,7 @@ async function auditLog(entry) {
   try {
     await appendFile(
       new URL("../.web-ui-audit.log", import.meta.url),
-      JSON.stringify({ ts: new Date().toISOString(), requestId: crypto.randomUUID(), ...entry }) + "\n",
+      JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n",
       "utf8",
     );
   } catch {
@@ -459,6 +459,8 @@ async function auditLog(entry) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const requestId = crypto.randomUUID();
+  res.setHeader("X-Request-Id", requestId);
   try {
     if (req.url === "/" || req.url === "/index.html") {
       const html = await readFile(join(root, "index.html"), "utf8");
@@ -596,12 +598,12 @@ const server = http.createServer(async (req, res) => {
           () => killActiveTarget(target),
         );
         if (cancelled) return;
-        await auditLog({ target, command, args, ok: true });
+        await auditLog({ requestId, target, command, args, ok: true });
         sendJson(res, 200, { ok: true, result });
       } catch (error) {
         if (cancelled) return;
         const status = statusForError(error);
-        await auditLog({ target, command, args, ok: false, error: error?.message || String(error) });
+        await auditLog({ requestId, target, command, args, ok: false, error: error?.message || String(error) });
         sendJson(res, status, {
           ok: false,
           error: error?.message || String(error),
