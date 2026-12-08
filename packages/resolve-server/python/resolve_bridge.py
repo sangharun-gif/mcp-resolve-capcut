@@ -497,6 +497,36 @@ def _delete_timeline_item(request):
     if dry_run:
         return {"ok": True, "item_id": item_id, "dry_run": True}
 
+    # Snapshot best-effort sebelum mutasi: simpan daftar item timeline ke file.
+    snapshot_path = None
+    try:
+        import json as _json
+        import os as _os
+        import datetime as _dt
+        _items = []
+        for _it in _timeline_items(timeline):
+            try:
+                _items.append({
+                    "item_id": str(_it.GetUniqueId()),
+                    "name": str(_it.GetName()),
+                })
+            except Exception:
+                pass
+        _snap = {
+            "project": str(project.GetName() if hasattr(project, "GetName") else ""),
+            "timeline": str(timeline.GetName() if hasattr(timeline, "GetName") else ""),
+            "timestamp": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+            "items": _items,
+        }
+        _dir = _os.path.join(_os.tempdir(), "resolve-snapshots")
+        _os.makedirs(_dir, exist_ok=True)
+        _path = _os.path.join(_dir, "snapshot-%s.json" % _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%S%f"))
+        with open(_path, "w", encoding="utf-8") as _f:
+            _json.dump(_snap, _f, ensure_ascii=False, indent=2)
+        snapshot_path = _path
+    except Exception:
+        snapshot_path = None
+
     if not hasattr(timeline, "DeleteClips"):
         raise BridgeError(
             "Resolve versi ini tidak mendukung Timeline.DeleteClips().",
@@ -519,6 +549,7 @@ def _delete_timeline_item(request):
                 __import__("datetime").timezone.utc
             ).isoformat(),
         },
+        "snapshot_path": snapshot_path,
     }
 
 

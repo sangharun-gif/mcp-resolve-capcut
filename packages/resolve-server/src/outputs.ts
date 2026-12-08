@@ -104,6 +104,7 @@ export const deleteTimelineItemOutput = {
   item_id: z.string(),
   dry_run: z.boolean().optional(),
   snapshot: timelineSnapshot.optional(),
+  snapshot_path: z.string().optional(),
 };
 
 const timelineItemSummary = z
