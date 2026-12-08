@@ -367,8 +367,18 @@ def _set_cdl(request):
             "resolve.invalid_request",
         )
 
+    result = item.SetCDL(cdl)
+    if result is None:
+        raise BridgeError(
+            "TimelineItem.SetCDL mengembalikan %r pada Resolve ini; API "
+            "tidak dapat diverifikasi/diterapkan lewat external scripting "
+            "(kemungkinan membutuhkan Color page aktif atau konteks in-app)."
+            % (result,),
+            "resolve.unsupported_api",
+        )
+
     return {
-        "ok": bool(item.SetCDL(cdl)),
+        "ok": bool(result),
         "node_index": node_index,
         "clip_name": item.GetName() or None,
     }
@@ -401,8 +411,18 @@ def _apply_grade_from_drx(request):
             "resolve.node_graph_missing",
         )
 
+    result = graph.ApplyGradeFromDRX(str(path), grade_mode)
+    if result is None:
+        raise BridgeError(
+            "Graph.ApplyGradeFromDRX mengembalikan %r pada Resolve ini; API "
+            "tidak dapat diverifikasi/diterapkan lewat external scripting "
+            "(ApplyGradeFromDRX hanya berfungsi di Color page aktif)."
+            % (result,),
+            "resolve.unsupported_api",
+        )
+
     return {
-        "ok": bool(graph.ApplyGradeFromDRX(str(path), grade_mode)),
+        "ok": bool(result),
         "path": str(path),
         "grade_mode": grade_mode,
         "clip_name": item.GetName() or None,
@@ -467,8 +487,18 @@ def _reset_grades(request):
             "resolve.node_graph_missing",
         )
 
+    result = graph.ResetAllGrades()
+    if result is None:
+        raise BridgeError(
+            "Graph.ResetAllGrades mengembalikan %r pada Resolve ini; API "
+            "tidak dapat diverifikasi/diterapkan lewat external scripting "
+            "(ResetAllGrades hanya berfungsi di Color page aktif)."
+            % (result,),
+            "resolve.unsupported_api",
+        )
+
     return {
-        "ok": bool(graph.ResetAllGrades()),
+        "ok": bool(result),
         "clip_name": item.GetName() or None,
     }
 
@@ -714,7 +744,7 @@ def _create_timeline(request):
     if not name:
         raise BridgeError("name timeline wajib diisi.", "resolve.invalid_request")
     project = _project()
-    if not hasattr(project, "CreateTimeline"):
+    if not callable(getattr(project, "CreateTimeline", None)):
         raise BridgeError("Resolve tidak mendukung CreateTimeline().", "resolve.unsupported_api")
     timeline = project.CreateTimeline(name)
     if timeline is None:
@@ -733,7 +763,7 @@ def _delete_timeline(request):
     if timeline is None:
         raise BridgeError("Timeline tidak ditemukan di project aktif.", "resolve.timeline_not_found")
 
-    if not hasattr(project, "DeleteTimeline"):
+    if not callable(getattr(project, "DeleteTimeline", None)):
         raise BridgeError("Resolve tidak mendukung DeleteTimeline().", "resolve.unsupported_api")
     if not project.DeleteTimeline(timeline):
         raise BridgeError("DeleteTimeline ditolak Resolve.", "resolve.delete_timeline_failed")
@@ -1134,6 +1164,117 @@ def _doctor(request):
     return result
 
 
+
+def _probe_color_capabilities(request):
+    """Probe CDL/DRX/reset support on a disposable clip, never on the caller's real clip."""
+    project = _project()
+    original_timeline = project.GetCurrentTimeline() if hasattr(project, "GetCurrentTimeline") else None
+    created_timeline = None
+    probe_timeline = None
+
+    try:
+        media_pool = project.GetMediaPool() if hasattr(project, "GetMediaPool") else None
+        root = media_pool.GetRootFolder() if media_pool is not None and hasattr(media_pool, "GetRootFolder") else None
+        item_for_probe = next(_iter_folder_items(root), None) if root is not None else None
+
+        if (
+            item_for_probe is not None
+            and callable(getattr(project, "CreateTimeline", None))
+            and media_pool is not None
+            and callable(getattr(media_pool, "AppendToTimeline", None))
+        ):
+            created_timeline = project.CreateTimeline("__resolve_color_capability_probe__")
+            if created_timeline is not None:
+                start_frame = 0
+                if hasattr(created_timeline, "GetStartFrame"):
+                    try:
+                        start_frame = int(created_timeline.GetStartFrame())
+                    except Exception:
+                        start_frame = 0
+                if media_pool.AppendToTimeline(
+                    [
+                        {
+                            "mediaPoolItem": item_for_probe,
+                            "startFrame": 0,
+                            "endFrame": 24,
+                            "trackIndex": 1,
+                            "recordFrame": start_frame,
+                        }
+                    ]
+                ):
+                    if hasattr(project, "SetCurrentTimeline"):
+                        project.SetCurrentTimeline(created_timeline)
+                    probe_timeline = created_timeline
+
+        if probe_timeline is None:
+            return {
+                "ok": False,
+                "set_cdl": None,
+                "apply_grade_from_drx": None,
+                "reset_grades": None,
+            }
+
+        clip = probe_timeline.GetCurrentVideoItem() if hasattr(probe_timeline, "GetCurrentVideoItem") else None
+        graph = clip.GetNodeGraph() if clip is not None and hasattr(clip, "GetNodeGraph") else None
+
+        drx_path = str(request.get("path") or "/grades/look.drx")
+        drx_available = os.path.isfile(drx_path)
+
+        cdl_result = None
+        if clip is not None and hasattr(clip, "SetCDL"):
+            try:
+                cdl_result = clip.SetCDL(
+                    {
+                        "NodeIndex": "1",
+                        "Slope": "1 1 1",
+                        "Offset": "0 0 0",
+                        "Power": "1 1 1",
+                        "Saturation": "1.0",
+                    }
+                )
+            except Exception:
+                cdl_result = None
+
+        drx_result = None
+        if drx_available and graph is not None and hasattr(graph, "ApplyGradeFromDRX"):
+            try:
+                drx_result = graph.ApplyGradeFromDRX(drx_path, 0)
+            except Exception:
+                drx_result = None
+
+        reset_result = None
+        if graph is not None and hasattr(graph, "ResetAllGrades"):
+            try:
+                reset_result = graph.ResetAllGrades()
+            except Exception:
+                reset_result = None
+
+        return {
+            "ok": True,
+            "set_cdl": bool(cdl_result) if cdl_result is not None else False,
+            "apply_grade_from_drx": None if not drx_available else (bool(drx_result) if drx_result is not None else False),
+            "reset_grades": bool(reset_result) if reset_result is not None else False,
+        }
+    except Exception:
+        return {
+            "ok": False,
+            "set_cdl": None,
+            "apply_grade_from_drx": None,
+            "reset_grades": None,
+        }
+    finally:
+        if probe_timeline is not None and original_timeline is not None and hasattr(project, "SetCurrentTimeline"):
+            try:
+                project.SetCurrentTimeline(original_timeline)
+            except Exception:
+                pass
+        if created_timeline is not None and hasattr(project, "DeleteTimeline"):
+            try:
+                project.DeleteTimeline(created_timeline)
+            except Exception:
+                pass
+
+
 OPERATIONS = {
     "list_projects": _list_projects,
     "import_media": _import_media,
@@ -1144,6 +1285,7 @@ OPERATIONS = {
     "apply_grade_from_drx": _apply_grade_from_drx,
     "copy_grades": _copy_grades,
     "reset_grades": _reset_grades,
+    "probe_color_capabilities": _probe_color_capabilities,
     "set_render_job": _set_render_job,
     "start_render": _start_render,
     "get_current_project": _get_current_project,

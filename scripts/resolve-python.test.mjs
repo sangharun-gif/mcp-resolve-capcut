@@ -244,6 +244,19 @@ class Project:
             return False
         return True
 
+    if os.environ.get("RESOLVE_TEST_NO_CREATE_TIMELINE") != "1":
+        def CreateTimeline(self, name):
+            _log("Project.CreateTimeline", name)
+            if os.environ.get("RESOLVE_TEST_CREATE_TIMELINE_NONE") == "1":
+                return None
+            if os.environ.get("RESOLVE_TEST_CREATE_TIMELINE_FAIL") == "1":
+                raise RuntimeError("CreateTimeline gagal")
+            return Timeline(name)
+
+        def DeleteTimeline(self, timeline):
+            _log("Project.DeleteTimeline", timeline.GetName() if hasattr(timeline, "GetName") else None)
+            return True
+
     def SetCurrentRenderFormatAndCodec(self, render_format, codec):
         _log("Project.SetCurrentRenderFormatAndCodec", render_format, codec)
         return True
@@ -613,6 +626,43 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       });
       const call = run.calls.find((entry) => entry.call === "Graph.ResetAllGrades");
       assert.deepEqual(call.args, []);
+    });
+
+    await t.test("probe_color_capabilities mengembalikan no_probe tanpa clip disposable", async () => {
+      const run = await runBridge(
+        { op: "probe_color_capabilities" },
+        { RESOLVE_TEST_NO_CREATE_TIMELINE: "1" },
+      );
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: false,
+        set_cdl: null,
+        apply_grade_from_drx: null,
+        reset_grades: null,
+      });
+      assert.equal(
+        run.calls.some((entry) => entry.call === "TimelineItem.SetCDL"),
+        false,
+      );
+    });
+
+    await t.test("probe_color_capabilities menandai DRX hilang dengan null", async () => {
+      const missingDrx = join(dir, "missing-color-capability.drx");
+      const run = await runBridge({
+        op: "probe_color_capabilities",
+        path: missingDrx,
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        set_cdl: true,
+        apply_grade_from_drx: null,
+        reset_grades: true,
+      });
+      assert.equal(
+        run.calls.some((entry) => entry.call === "Graph.ApplyGradeFromDRX"),
+        false,
+      );
     });
 
     await t.test("set_render_job: format/codec, settings, lalu AddRenderJob", async () => {
