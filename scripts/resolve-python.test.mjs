@@ -665,6 +665,24 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       );
     });
 
+    await t.test("probe_color_capabilities menandai DRX tersedia dengan true", async () => {
+      const drxPath = join(dir, "color-capability.drx");
+      await writeFile(drxPath, "grade");
+      const run = await runBridge({
+        op: "probe_color_capabilities",
+        path: drxPath,
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        set_cdl: true,
+        apply_grade_from_drx: true,
+        reset_grades: true,
+      });
+      const call = run.calls.find((entry) => entry.call === "Graph.ApplyGradeFromDRX");
+      assert.deepEqual(call.args, [drxPath, 0]);
+    });
+
     await t.test("set_render_job: format/codec, settings, lalu AddRenderJob", async () => {
       const run = await runBridge({
         op: "set_render_job",
