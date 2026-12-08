@@ -450,7 +450,7 @@ async function auditLog(entry) {
   try {
     await appendFile(
       new URL("../.web-ui-audit.log", import.meta.url),
-      JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n",
+      JSON.stringify({ ts: new Date().toISOString(), requestId: crypto.randomUUID(), ...entry }) + "\n",
       "utf8",
     );
   } catch {
@@ -496,6 +496,13 @@ const server = http.createServer(async (req, res) => {
       let capcutDoctor = null;
       try { resolveDoctor = await resolveHandlers.resolveDoctor(); } catch (e) { resolveDoctor = { ok: false, error: String(e?.message || e) }; }
       try { capcutDoctor = await capcutHandlers.capcutDoctor(); } catch (e) { capcutDoctor = { ok: false, error: String(e?.message || e) }; }
+      let recentAudit = [];
+      try {
+        const raw = await readFile(new URL("../.web-ui-audit.log", import.meta.url), "utf8");
+        recentAudit = raw.trim().split("\n").slice(-50);
+      } catch {
+        recentAudit = [];
+      }
       sendJson(res, 200, {
         generated_at: new Date().toISOString(),
         node: process.version,
@@ -504,6 +511,7 @@ const server = http.createServer(async (req, res) => {
         env_keys: envKeys,
         resolve_doctor: resolveDoctor,
         capcut_doctor: capcutDoctor,
+        recent_audit: recentAudit,
       });
       return;
     }
@@ -555,6 +563,11 @@ const server = http.createServer(async (req, res) => {
         validateRequest(target, command, args);
       } catch (error) {
         sendJson(res, 400, { ok: false, error: error.message });
+        return;
+      }
+      const isMutating = /Delete|Remove|Cancel|Render|Apply|Set|Append|Import|Init|Add|Lut/i.test(command);
+      if (process.env.WEB_UI_READ_ONLY === "1" && isMutating) {
+        sendJson(res, 403, { ok: false, error: "Mode read-only: perintah mutasi dinonaktifkan." });
         return;
       }
       // Pembatalan render Resolve harus bisa berjalan saat command Resolve lain

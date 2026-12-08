@@ -321,6 +321,13 @@
         statusEl.className = "status err";
         return;
       }
+      if (/Delete|Remove|Cancel|Render|Apply|Set|Append|Import|Init|Add|Lut/i.test(cmd.id)) {
+        if (!window.confirm(`Jalankan ${cmd.id}?`)) {
+          statusEl.textContent = "Dibatalkan pengguna.";
+          statusEl.className = "status";
+          return;
+        }
+      }
       runBtn.disabled = true;
       cancelBtn.disabled = false;
       statusEl.textContent = "Menjalankan...";

@@ -39,4 +39,6 @@ jobs:
       # jadi aman dipanggil di CI.
       - run: npm test
 
+      - run: npm audit --omit=dev --audit-level=critical
+
       - run: npm run smoke
