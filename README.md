@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **28 tool** berbasis tugas:
+Dua server MCP terpisah, total **46 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 16 |
-| CapCut | `packages/capcut-server` | 13 |
+| DaVinci Resolve | `packages/resolve-server` | 24 |
+| CapCut | `packages/capcut-server` | 22 |
 
-Bridge Resolve **nyata untuk 16 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 24 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -23,7 +23,7 @@ per OS: macOS `/Library/Application Support/.../Developer/Scripting`, Windows
 `%PROGRAMDATA%\...\Scripting`, Linux `/opt/resolve/Developer/Scripting`) dan
 mengisi `RESOLVE_SCRIPT_LIB` bila belum diset.
 
-Bridge CapCut **nyata untuk 8 tool**: semuanya menjalankan binary `capcut-cli`
+Bridge CapCut **nyata untuk 22 tool**: semuanya menjalankan binary `capcut-cli`
 (override lewat env `CAPCUT_CLI`) lalu mem-parse stdout JSON-nya. Nilai waktu MCP
 dalam microsecond dikonversi ke `"<µs/1000>ms"`, karena positional waktu CLI
 hanya menerima detik/`ms`/clock dan angka polos dibaca sebagai detik.
@@ -72,10 +72,10 @@ ikut antre, dan error tidak memblokir antrean.
   punya empat hint boolean dan `outputSchema` objek, hanya tool baca yang
   `readOnlyHint: true`; satu tool call nyata memastikan sukses membawa
   `structuredContent` dan error tetap `isError`.
-- `scripts/capcut-commands.test.mjs` — pemetaan 8 tool ke argv CLI (positional,
+- `scripts/capcut-commands.test.mjs` — pemetaan tool CapCut ke argv CLI (positional,
   flag, konversi µs→ms, durasi 0 dihilangkan) dan propagasi error CLI, memakai
   CLI palsu yang mengembalikan output terverifikasi.
-- `scripts/resolve-commands.test.mjs` — pemetaan 16 tool Resolve ke payload JSON
+- `scripts/resolve-commands.test.mjs` — pemetaan 24 tool Resolve ke payload JSON
   helper Python (nama op, key snake_case, `settings`/`job_ids` kosong bila tidak
   diisi) dan propagasi error helper, memakai "python" palsu.
 - `scripts/resolve-python.test.mjs` — helper Python dijalankan dengan modul
@@ -124,7 +124,7 @@ dijalankan otomatis oleh harness ini.
 
 ## Tool
 
-### Server Resolve (16)
+### Server Resolve (24)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -173,7 +173,7 @@ Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 `SetCurrentRenderFormatAndCodec`, `SetRenderSettings`, `AddRenderJob`,
 `StartRendering`.
 
-### Server CapCut (8)
+### Server CapCut (22)
 
 | Tool | Parameter | Output |
 | --- | --- | --- |
@@ -190,6 +190,9 @@ Dasar verifikasi: `fusionscript-stubs/fusionscript.pyi` —
 | `capcut_lint` | `draft_path`, `max_chars?`, `max_cue_secs?`, `min_gap_ms?`, `max_cps?`, `safe_area?`, `safe_platform?`, `no_check_paths?`, `fix?`, `frame_grid?`, `no_probe?`, `max_still_secs?`, `max_shot_secs?`, `min_silent_secs?`, `pip?`, `ffprobe_cmd?` | `{ ok, fixed?, summary, issues, pip_report? }` |
 | `capcut_remove_segment` | `draft_path`, `segment_id`, `keep_track?`, `keep_materials?`, `ripple?`, `ripple_captions?` | `{ ok, removed_segment_id, track_id, track_name, track_type, track_removed, materials_removed, materials_by_type, duration_before_us, duration_after_us, ripple_shifted?, ripple_captions? }` |
 | `capcut_import_timeline` | `otio_path`, `output_path?`, `into_path?`, `template_path?` | `{ ok, mode, draft_path, file_path, tracks, clips, gaps, captions?, placeholders, duration_us, skipped, template? }` |
+| `capcut_enums` | `category`, `jianying?` | `{ items }` |
+| `capcut_catalogue` | `query`, `kind?`, `limit?`, `jianying?` | `{ results }` |
+| `capcut_restore` | `draft_path`, `step?`, `list?` | `{ ... }` |
 
 Nilai `volume` diteruskan apa adanya ke CLI: `capcut volume` hanya menolak nilai
 < 0 (`Volume must be >= 0`); nilai > 1 diterima CLI (1.0 = volume asli).
@@ -316,14 +319,14 @@ jatuh ke `resolve.bridge_failed`. Daftar lengkap ada di
 
 ```
 packages/resolve-server/
-  src/index.ts        # registrasi 16 tool (stdio)
+  src/index.ts        # registrasi 24 tool (stdio)
   src/schemas.ts      # skema parameter (zod)
   src/outputs.ts      # skema output / structuredContent (zod)
   src/handlers.ts     # handler -> bridge
   src/resolve-bridge.ts     # kontrak bertipe + pemanggilan helper Python
   python/resolve_bridge.py  # helper fusionscript (JSON stdin/stdout)
 packages/capcut-server/src/
-  index.ts            # registrasi 8 tool (stdio)
+  index.ts            # registrasi 22 tool (stdio)
   schemas.ts          # skema parameter (zod)
   outputs.ts          # skema output / structuredContent (zod)
   handlers.ts         # handler -> bridge
@@ -338,7 +341,7 @@ scripts/mcp-test-harness.mjs  # helper tes: sesi stdio (openMcpSession), CLI pen
 ```bash
 npm install
 npm run build
-npm run smoke          # cek 16 + 14 tool teregistrasi
+npm run smoke          # cek 24 + 22 tool teregistrasi
 npm test               # regresi: process tree/SIGTERM/EOF stdin, command CapCut, bridge Resolve
 ```
 
