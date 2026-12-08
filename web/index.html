@@ -86,6 +86,12 @@
     const draftMeta = document.getElementById("draftMeta");
     let activeRun = null;
     let runSequence = 0;
+    const MUTATING_COMMANDS = new Set([
+      "resolveAppendToTimeline", "resolveApplyLut", "resolveCancelRender", "resolveDeleteTimelineItem",
+      "resolveImportMedia", "resolveImportTimeline", "resolveSetCurrentTimeline", "resolveSetRenderJob", "resolveStartRender",
+      "capcutAddAudio", "capcutAddText", "capcutAddTransition", "capcutAddVideo", "capcutExportTimeline",
+      "capcutImportTimeline", "capcutInitDraft", "capcutRemoveSegment", "capcutRender", "capcutSetSpeed", "capcutSetVolume",
+    ]);
 
     function renderCommands() {
       const prog = programEl.value;
@@ -321,7 +327,7 @@
         statusEl.className = "status err";
         return;
       }
-      if (/Delete|Remove|Cancel|Render|Apply|Set|Append|Import|Init|Add|Lut/i.test(cmd.id)) {
+      if (MUTATING_COMMANDS.has(cmd.id)) {
         if (!window.confirm(`Jalankan ${cmd.id}?`)) {
           statusEl.textContent = "Dibatalkan pengguna.";
           statusEl.className = "status";

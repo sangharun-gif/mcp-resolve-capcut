@@ -450,6 +450,29 @@ function isSensitiveEnvKey(key) {
   return /TOKEN|SECRET|PASSWORD|PASS|PWD|KEY|CREDENTIAL|AUTH|CERT/i.test(key);
 }
 
+const MUTATING_COMMANDS = new Set([
+  "resolveAppendToTimeline",
+  "resolveApplyLut",
+  "resolveCancelRender",
+  "resolveDeleteTimelineItem",
+  "resolveImportMedia",
+  "resolveImportTimeline",
+  "resolveSetCurrentTimeline",
+  "resolveSetRenderJob",
+  "resolveStartRender",
+  "capcutAddAudio",
+  "capcutAddText",
+  "capcutAddTransition",
+  "capcutAddVideo",
+  "capcutExportTimeline",
+  "capcutImportTimeline",
+  "capcutInitDraft",
+  "capcutRemoveSegment",
+  "capcutRender",
+  "capcutSetSpeed",
+  "capcutSetVolume",
+]);
+
 async function auditLog(entry) {
   try {
     await appendFile(
@@ -571,7 +594,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { ok: false, error: error.message });
         return;
       }
-      const isMutating = /Delete|Remove|Cancel|Render|Apply|Set|Append|Import|Init|Add|Lut/i.test(command);
+      const isMutating = MUTATING_COMMANDS.has(command);
       if (process.env.WEB_UI_READ_ONLY === "1" && isMutating) {
         sendJson(res, 403, { ok: false, error: "Mode read-only: perintah mutasi dinonaktifkan." });
         return;
