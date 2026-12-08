@@ -229,6 +229,25 @@ const commandCatalog = {
       { name: "index", label: "Nomor timeline", type: "number" },
       { name: "name", label: "Nama timeline", type: "text" }
     ]},
+    { id: "resolveCreateTimeline", label: "Buat timeline", fields: [
+      { name: "name", label: "Nama timeline", type: "text", required: true }
+    ]},
+    { id: "resolveDeleteTimeline", label: "Hapus timeline", fields: [
+      { name: "index", label: "Nomor timeline", type: "number" },
+      { name: "name", label: "Nama timeline", type: "text" }
+    ]},
+    { id: "resolveDuplicateTimeline", label: "Duplikasi timeline", fields: [
+      { name: "index", label: "Nomor sumber", type: "number" },
+      { name: "name", label: "Nama sumber", type: "text" },
+      { name: "new_name", label: "Nama baru", type: "text", required: true }
+    ]},
+    { id: "resolveAddTrack", label: "Tambah track", fields: [
+      { name: "track_type", label: "Tipe track", type: "select", options: ["video","audio","subtitle"], default: "video" }
+    ]},
+    { id: "resolveDeleteTrack", label: "Hapus track", fields: [
+      { name: "track_type", label: "Tipe track", type: "select", options: ["video","audio","subtitle"], default: "video" },
+      { name: "track_index", label: "Nomor track", type: "number", required: true }
+    ]},
     { id: "resolveDeleteTimelineItem", label: "Hapus item timeline", fields: [
       { name: "item_id", label: "ID item", type: "text", required: true },
       { name: "dry_run", label: "Dry run", type: "checkbox" }
@@ -455,6 +474,11 @@ const MUTATING_COMMANDS = new Set([
   "resolveApplyLut",
   "resolveCancelRender",
   "resolveDeleteTimelineItem",
+  "resolveCreateTimeline",
+  "resolveDeleteTimeline",
+  "resolveDuplicateTimeline",
+  "resolveAddTrack",
+  "resolveDeleteTrack",
   "resolveImportMedia",
   "resolveImportTimeline",
   "resolveSetCurrentTimeline",
