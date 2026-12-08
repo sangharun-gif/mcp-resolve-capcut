@@ -446,6 +446,10 @@ async function applyCapCutSmartDefaults(command, args) {
   }
 }
 
+function isSensitiveEnvKey(key) {
+  return /TOKEN|SECRET|PASSWORD|PASS|PWD|KEY|CREDENTIAL|AUTH|CERT/i.test(key);
+}
+
 async function auditLog(entry) {
   try {
     await appendFile(
@@ -493,9 +497,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.url === "/api/diagnostic-bundle" && req.method === "GET") {
-      const envKeys = Object.keys(process.env)
-        .filter((k) => !/TOKEN|SECRET|PASSWORD|PASS|PWD|KEY|CREDENTIAL|AUTH|CERT/i.test(k))
-        .sort();
+      const envKeys = Object.keys(process.env).filter((k) => !isSensitiveEnvKey(k)).sort();
       let resolveDoctor = null;
       let capcutDoctor = null;
       try { resolveDoctor = await resolveHandlers.resolveDoctor(); } catch (e) { resolveDoctor = { ok: false, error: String(e?.message || e) }; }
