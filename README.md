@@ -142,8 +142,8 @@ satu atau lebih job gagal; job yang berhasil tetap ada di `jobs`.
 
 Dengan `wait: true` tool mem-polling `GetRenderJobStatus` sampai semua job
 berstatus terminal (`Complete`, `Failed`, `Cancelled`, `Error`) atau
-`timeout_ms` habis (default 300000, maksimum 3600000; `poll_interval_ms` default
-2000). Hasilnya menambah `wait: { completed, timed_out, elapsed_ms, polls,
+`timeout_ms` habis (default 60000 supaya selesai sebelum MCP client timeout,
+maksimum 3600000; `poll_interval_ms` default 2000). Hasilnya menambah `wait: { completed, timed_out, elapsed_ms, polls,
 percent, remaining_count, eta_ms }`. `percent` adalah rata-rata
 `CompletionPercentage` dan `eta_ms` jumlah `EstimatedTimeRemainingInMs` job yang
 belum selesai — keduanya nilai Resolve, bukan perkiraan dari waktu berjalan;

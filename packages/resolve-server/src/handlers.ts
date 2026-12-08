@@ -107,7 +107,7 @@ export function createHandlers(bridge: ResolveBridge) {
       const { job_ids, wait, timeout_ms, poll_interval_ms } = parsed.data;
       if (!wait) return bridge.getRenderStatus(job_ids);
       return waitForRender(bridge, {
-        ...(job_ids !== undefined ? { jobIds: job_ids } : {}),
+        jobIds: job_ids,
         timeoutMs: timeout_ms,
         pollIntervalMs: poll_interval_ms,
       });

@@ -26,6 +26,7 @@ const dist = (name) =>
 const { isTerminalRenderStatus, summarizeRenderProgress, waitForRender } =
   await import(dist("render-wait.js"));
 const { createHandlers } = await import(dist("handlers.js"));
+const { getRenderStatusSchema } = await import(dist("schemas.js"));
 
 const job = (status, extra = {}) => ({ job_id: "job-1", status, ...extra });
 
@@ -54,6 +55,14 @@ function sequencedSource(snapshots, clock) {
     },
   };
 }
+
+test("default mode tunggu 60 detik dan interval polling 2 detik", () => {
+  assert.deepEqual(getRenderStatusSchema.parse({}), {
+    wait: false,
+    timeout_ms: 60_000,
+    poll_interval_ms: 2_000,
+  });
+});
 
 test("status terminal dikenali tanpa peduli huruf besar/kecil", () => {
   for (const status of ["Complete", "completed", "FAILED", "Cancelled", "canceled", "Error", "Stopped"]) {

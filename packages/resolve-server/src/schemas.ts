@@ -206,9 +206,10 @@ export const getRenderStatusInput = {
     .int()
     .min(100)
     .max(3_600_000)
-    .default(300_000)
+    .default(60_000)
     .describe(
-      "Batas waktu mode tunggu dalam milidetik (hanya dipakai bila wait = true). Default 300000, maksimum 3600000.",
+      "Batas waktu mode tunggu dalam milidetik (hanya dipakai bila wait = true). " +
+        "Default 60000 supaya selesai sebelum MCP client timeout, maksimum 3600000.",
     ),
   poll_interval_ms: z
     .number()
@@ -220,7 +221,5 @@ export const getRenderStatusInput = {
 };
 
 export const getRenderStatusSchema = z.object(getRenderStatusInput);
-
-export type GetRenderStatusOptions = z.input<typeof getRenderStatusSchema>;
 
 export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;

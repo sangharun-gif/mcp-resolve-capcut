@@ -341,7 +341,7 @@ server.registerTool(
       "Mengembalikan status render job tertentu, atau semua job di queue bila " +
       "job_ids kosong. Membungkus Project.GetRenderJobStatus() / GetRenderJobList(). " +
       "Dengan wait = true, tool mem-polling sampai semua job terminal atau " +
-      "timeout_ms habis, lalu menambah progress rata-rata dan ETA dari Resolve.",
+      "timeout_ms habis (default 60 detik), lalu menambah progress rata-rata dan ETA dari Resolve.",
     inputSchema: getRenderStatusInput,
     outputSchema: getRenderStatusOutput,
     annotations: {

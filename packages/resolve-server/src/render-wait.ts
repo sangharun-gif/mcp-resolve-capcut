@@ -133,30 +133,17 @@ export async function waitForRender(
     polls += 1;
     const progress = summarizeRenderProgress(status.jobs);
     const elapsed = now() - started;
-    // Queue kosong bukan alasan menunggu sampai timeout.
-    const finished = status.jobs.length === 0 || progress.remaining_count === 0;
-
-    if (finished) {
-      return {
-        ...status,
-        wait: {
-          ...progress,
-          completed: true,
-          timed_out: false,
-          elapsed_ms: elapsed,
-          polls,
-        },
-      };
-    }
-
+    // Queue kosong juga tidak punya job tersisa, jadi bukan alasan menunggu.
+    const finished = progress.remaining_count === 0;
     const remaining = options.timeoutMs - elapsed;
-    if (remaining <= 0) {
+
+    if (finished || remaining <= 0) {
       return {
         ...status,
         wait: {
           ...progress,
-          completed: false,
-          timed_out: true,
+          completed: finished,
+          timed_out: !finished,
           elapsed_ms: elapsed,
           polls,
         },
