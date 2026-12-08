@@ -270,3 +270,26 @@ export type ImportTimelineInput = z.infer<z.ZodObject<typeof importTimelineInput
 export const doctorInput = {};
 export const doctorSchema = z.object(doctorInput);
 export type DoctorInput = z.infer<typeof doctorSchema>;
+
+/** capcut_set_opacity */
+export const setOpacityInput = {
+  draft_path: z.string().min(1),
+  segment_id: z.string().min(1),
+  alpha: z.number().min(0).max(1),
+};
+
+export const setOpacitySchema = z.object(setOpacityInput);
+export type SetOpacityInput = z.infer<typeof setOpacitySchema>;
+
+/** capcut_keyframe */
+export const keyframeInput = {
+  draft_path: z.string().min(1),
+  segment_id: z.string().min(1),
+  property: z.string().min(1),
+  time_us: z.number().int().min(0),
+  value: z.number(),
+  easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out", "hold"]).optional(),
+};
+
+export const keyframeSchema = z.object(keyframeInput);
+export type KeyframeInput = z.infer<typeof keyframeSchema>;

@@ -12,6 +12,8 @@ import type {
   RenderInput,
   SetSpeedInput,
   SetVolumeInput,
+  SetOpacityInput,
+  KeyframeInput,
 } from "./schemas.js";
 import type { CapCutBridge } from "./capcut-bridge.js";
 import { spawnSync } from "node:child_process";
@@ -52,6 +54,14 @@ export function createHandlers(bridge: CapCutBridge) {
 
     async capcutSetVolume(input: SetVolumeInput) {
       return bridge.setVolume(input);
+    },
+
+    async capcutSetOpacity(input: SetOpacityInput) {
+      return bridge.setOpacity(input);
+    },
+
+    async capcutKeyframe(input: KeyframeInput) {
+      return bridge.keyframe(input);
     },
 
     async capcutRender(input: RenderInput) {

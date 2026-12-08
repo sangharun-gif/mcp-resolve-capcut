@@ -111,6 +111,8 @@ const defaultTransitionOutput = { ...transitionOutput, duration_us: 466_666 };
 const speedOutput = { ok: true, id: SEG, old_speed: 1, new_speed: 1.5 };
 
 const volumeOutput = { ok: true, id: SEG, old_volume: 1, new_volume: 0.42 };
+const opacityOutput = { ok: true, id: SEG, old_opacity: 1, new_opacity: 0.5 };
+const keyframeOutput = { ok: true, id: SEG, added: 1, lists: [{ property: "position_x", count: 1 }] };
 
 const renderOutput = {
   ok: true,
@@ -324,6 +326,27 @@ const scenarios = [
       bridge.setVolume({ draft_path: DRAFT, segment_id: SEG, volume: 0.42 }),
   },
   {
+    name: "setOpacity meneruskan alpha",
+    argv: ["opacity", DRAFT, SEG, "0.5"],
+    output: opacityOutput,
+    invoke: (bridge) =>
+      bridge.setOpacity({ draft_path: DRAFT, segment_id: SEG, alpha: 0.5 }),
+  },
+  {
+    name: "keyframe meneruskan property/time/value",
+    argv: ["keyframe", DRAFT, SEG, "position_x", "1000ms", "0.5"],
+    output: keyframeOutput,
+    invoke: (bridge) =>
+      bridge.keyframe({ draft_path: DRAFT, segment_id: SEG, property: "position_x", time_us: 1_000_000, value: 0.5 }),
+  },
+  {
+    name: "keyframe dengan easing meneruskan flag",
+    argv: ["keyframe", DRAFT, SEG, "rotation", "0ms", "45", "--easing", "ease-in"],
+    output: keyframeOutput,
+    invoke: (bridge) =>
+      bridge.keyframe({ draft_path: DRAFT, segment_id: SEG, property: "rotation", time_us: 0, value: 45, easing: "ease-in" }),
+  },
+  {
     name: "render meneruskan opsi dan range µs ke ms",
     argv: [
       "render",
@@ -442,7 +465,7 @@ process.env.CAPCUT_TEST_RESPONSES = responsesPath;
 const { createBridge } = await import(pathToFileURL(capcutBridgePath).href);
 const bridge = createBridge();
 
-test("bridge CapCut memetakan 11 tool ke argv capcut-cli", async (t) => {
+test("bridge CapCut memetakan 13 tool ke argv capcut-cli", async (t) => {
   try {
     for (const scenario of scenarios) {
       await t.test(scenario.name, async () => {

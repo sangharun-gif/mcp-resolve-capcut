@@ -320,6 +320,19 @@ const commandCatalog = {
       { name: "segment_id", label: "ID segment", type: "text", required: true },
       { name: "volume", label: "Volume", type: "number", default: 1 }
     ]},
+    { id: "capcutSetOpacity", label: "Atur opacity", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "alpha", label: "Alpha", type: "number", required: true }
+    ]},
+    { id: "capcutKeyframe", label: "Tambah keyframe", fields: [
+      { name: "draft_path", label: "Path draft", type: "text", required: true },
+      { name: "segment_id", label: "ID segment", type: "text", required: true },
+      { name: "property", label: "Properti", type: "text", required: true },
+      { name: "time_us", label: "Waktu (µs)", type: "number", required: true },
+      { name: "value", label: "Nilai", type: "number", required: true },
+      { name: "easing", label: "Easing", type: "select", options: ["linear","ease-in","ease-out","ease-in-out","hold"] }
+    ]},
     { id: "capcutRender", label: "Render preview", fields: [
       { name: "draft_path", label: "Path draft", type: "text", required: true },
       { name: "output_path", label: "Output path", type: "text" },
@@ -495,6 +508,8 @@ const MUTATING_COMMANDS = new Set([
   "capcutRender",
   "capcutSetSpeed",
   "capcutSetVolume",
+  "capcutSetOpacity",
+  "capcutKeyframe",
 ]);
 
 async function auditLog(entry) {

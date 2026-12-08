@@ -83,6 +83,8 @@ export interface CapCutBridge {
   addTransition(input: AddTransitionSpec): Promise<AddTransitionResult>;
   setSpeed(input: SetSpeedSpec): Promise<SetSpeedResult>;
   setVolume(input: SetVolumeSpec): Promise<SetVolumeResult>;
+  setOpacity(input: SetOpacitySpec): Promise<SetOpacityResult>;
+  keyframe(input: KeyframeSpec): Promise<KeyframeResult>;
   render(input: RenderSpec): Promise<RenderResult>;
   exportTimeline(input: ExportTimelineSpec): Promise<ExportTimelineResult>;
   lint(input: LintSpec): Promise<LintResult>;
@@ -265,6 +267,35 @@ export interface SetVolumeResult {
   id: string;
   old_volume: number;
   new_volume: number;
+}
+
+export interface SetOpacitySpec {
+  draft_path: string;
+  segment_id: string;
+  alpha: number;
+}
+
+export interface SetOpacityResult {
+  ok: boolean;
+  id: string;
+  old_opacity: number;
+  new_opacity: number;
+}
+
+export interface KeyframeSpec {
+  draft_path: string;
+  segment_id: string;
+  property: string;
+  time_us: number;
+  value: number;
+  easing?: "linear" | "ease-in" | "ease-out" | "ease-in-out" | "hold";
+}
+
+export interface KeyframeResult {
+  ok: boolean;
+  id: string;
+  added: number;
+  lists: { property: string; count: number }[];
 }
 
 export interface RenderSpec {
@@ -942,6 +973,38 @@ export function createBridge(): CapCutBridge {
             String(input.volume),
           ]),
         ),
+      );
+    },
+
+    setOpacity: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () =>
+          run<SetOpacityResult>([
+            "opacity",
+            input.draft_path,
+            input.segment_id,
+            String(input.alpha),
+          ]),
+        ),
+      );
+    },
+
+    keyframe: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      const args = [
+        "keyframe",
+        input.draft_path,
+        input.segment_id,
+        input.property,
+        cliTime(input.time_us),
+        String(input.value),
+      ];
+      if (input.easing !== undefined) args.push("--easing", input.easing);
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<KeyframeResult>(args)),
       );
     },
 

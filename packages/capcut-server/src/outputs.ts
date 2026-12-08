@@ -223,3 +223,17 @@ export const doctorOutput = {
     version: z.string(),
   }),
 };
+
+export const setOpacityOutput = {
+  ok: z.boolean(),
+  id: z.string(),
+  old_opacity: z.number(),
+  new_opacity: z.number(),
+};
+
+export const keyframeOutput = {
+  ok: z.boolean(),
+  id: z.string(),
+  added: z.number(),
+  lists: z.array(z.object({ property: z.string(), count: z.number() }).passthrough()),
+};

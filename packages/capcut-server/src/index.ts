@@ -23,6 +23,8 @@ import {
   renderOutput,
   setSpeedOutput,
   setVolumeOutput,
+  setOpacityOutput,
+  keyframeOutput,
 } from "./outputs.js";
 import {
   addAudioInput,
@@ -39,6 +41,8 @@ import {
   renderInput,
   setSpeedInput,
   setVolumeInput,
+  setOpacityInput,
+  keyframeInput,
 } from "./schemas.js";
 import { createBridge, killActiveCommands } from "./capcut-bridge.js";
 import {
@@ -325,6 +329,34 @@ server.registerTool(
 );
 
 server.registerTool(
+  "capcut_set_opacity",
+  {
+    title: "Set segment opacity",
+    description: "Mengatur opacity segment (0.0-1.0). Membungkus `capcut opacity`.",
+    inputSchema: setOpacityInput,
+    outputSchema: setOpacityOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutSetOpacity(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "capcut_keyframe",
+  {
+    title: "Add a keyframe",
+    description: "Menambah keyframe (position/scale/rotation/alpha/volume) pada segment. Membungkus `capcut keyframe`.",
+    inputSchema: keyframeInput,
+    outputSchema: keyframeOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutKeyframe(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
   "capcut_render",
   {
     title: "Render a proxy preview",
@@ -479,4 +511,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[capcut-mcp] server siap (stdio), 14 tool terdaftar");
+console.error("[capcut-mcp] server siap (stdio), 16 tool terdaftar");
