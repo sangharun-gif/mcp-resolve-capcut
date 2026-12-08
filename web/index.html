@@ -49,6 +49,15 @@
       </div>
       <div id="programStatus" class="status"></div>
       <div id="fields"></div>
+      <div class="discovery">
+        <h3>Discovery CapCut</h3>
+        <select id="enumCategory"></select>
+        <button id="enumBtn" class="secondary" type="button">Daftar enum</button>
+        <input id="catalogQuery" type="text" placeholder="kata kunci resource" />
+        <button id="catalogBtn" class="secondary" type="button">Cari resource</button>
+        <button id="renderStatusBtn" class="secondary" type="button">Cek status render Resolve</button>
+        <pre id="discoveryResult" class="result"></pre>
+      </div>
       <div class="inline-actions">
         <select id="history" class="secondary" style="max-width:260px"></select>
         <button id="savePreset" class="secondary" type="button">Simpan preset</button>
@@ -157,6 +166,33 @@
         }
       });
     }
+    const enumCategoryEl = document.getElementById("enumCategory");
+    const enumBtn = document.getElementById("enumBtn");
+    const catalogQueryEl = document.getElementById("catalogQuery");
+    const catalogBtn = document.getElementById("catalogBtn");
+    const discoveryResultEl = document.getElementById("discoveryResult");
+    const ENUM_CATEGORIES = ["transitions","masks","image_intros","image_outros","image_combos","text_intros","text_outros","text_loop_anims","scene_effects","character_effects","audio_effects","fonts","filters","bubbles"];
+    if (enumCategoryEl) {
+      for (const c of ENUM_CATEGORIES) {
+        const opt = document.createElement("option"); opt.value = c; opt.textContent = c; enumCategoryEl.appendChild(opt);
+      }
+    }
+    async function runDiscovery(command, args, server = "capcut") {
+      if (!discoveryResultEl) return;
+      discoveryResultEl.textContent = "Menjalankan...";
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+      const resp = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ server, command, args }),
+      });
+      const data = await resp.json();
+      discoveryResultEl.textContent = JSON.stringify(data, null, 2);
+    }
+    if (enumBtn) enumBtn.addEventListener("click", () => runDiscovery("capcutEnums", { category: enumCategoryEl?.value }));
+    if (catalogBtn) catalogBtn.addEventListener("click", () => runDiscovery("capcutCatalogue", { query: catalogQueryEl?.value || "" }));
+    const renderStatusBtn = document.getElementById("renderStatusBtn");
+    if (renderStatusBtn) renderStatusBtn.addEventListener("click", () => runDiscovery("resolveGetRenderStatus", {}, "resolve"));
     const MUTATING_COMMANDS = new Set([
       "resolveAppendToTimeline", "resolveApplyLut", "resolveCancelRender", "resolveDeleteTimelineItem",
       "resolveCreateTimeline", "resolveDeleteTimeline", "resolveDuplicateTimeline", "resolveAddTrack", "resolveDeleteTrack",
