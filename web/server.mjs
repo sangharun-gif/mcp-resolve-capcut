@@ -1,6 +1,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { access, readFile } from "node:fs/promises";
+import { access, appendFile, readFile } from "node:fs/promises";
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -446,6 +446,18 @@ async function applyCapCutSmartDefaults(command, args) {
   }
 }
 
+async function auditLog(entry) {
+  try {
+    await appendFile(
+      new URL("../.web-ui-audit.log", import.meta.url),
+      JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n",
+      "utf8",
+    );
+  } catch {
+    // Audit log is best-effort; never fail a command because of it.
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === "/" || req.url === "/index.html") {
@@ -569,10 +581,12 @@ const server = http.createServer(async (req, res) => {
           () => killActiveTarget(target),
         );
         if (cancelled) return;
+        await auditLog({ target, command, args, ok: true });
         sendJson(res, 200, { ok: true, result });
       } catch (error) {
         if (cancelled) return;
         const status = statusForError(error);
+        await auditLog({ target, command, args, ok: false, error: error?.message || String(error) });
         sendJson(res, status, {
           ok: false,
           error: error?.message || String(error),

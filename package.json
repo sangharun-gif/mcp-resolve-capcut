@@ -11,7 +11,8 @@
     "build": "npm run build -w @mcp/resolve-server && npm run build -w @mcp/capcut-server",
     "typecheck": "npm run typecheck -w @mcp/resolve-server && npm run typecheck -w @mcp/capcut-server",
     "smoke": "node scripts/smoke.mjs",
-    "test": "npm run build && node --test scripts/process-tree.test.mjs scripts/shutdown.test.mjs scripts/stdin-close.test.mjs scripts/capcut-commands.test.mjs scripts/capcut-integration.test.mjs scripts/capcut-queue.test.mjs scripts/mcp-tools.test.mjs scripts/error-codes.test.mjs scripts/resolve-commands.test.mjs scripts/resolve-python.test.mjs scripts/render-wait.test.mjs scripts/safety.test.mjs scripts/web-ui.test.mjs scripts/packed-bin.test.mjs scripts/live.test.mjs"
+    "test": "npm run build && node --test scripts/process-tree.test.mjs scripts/shutdown.test.mjs scripts/stdin-close.test.mjs scripts/capcut-commands.test.mjs scripts/capcut-integration.test.mjs scripts/capcut-queue.test.mjs scripts/mcp-tools.test.mjs scripts/error-codes.test.mjs scripts/resolve-commands.test.mjs scripts/resolve-python.test.mjs scripts/render-wait.test.mjs scripts/safety.test.mjs scripts/web-ui.test.mjs scripts/packed-bin.test.mjs scripts/live.test.mjs",
+    "selftest": "npm run typecheck && npm test && npm run smoke"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
