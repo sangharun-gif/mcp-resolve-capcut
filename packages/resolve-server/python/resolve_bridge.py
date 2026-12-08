@@ -383,6 +383,22 @@ def _get_current_project(request):
     return {"name": str(name) if name is not None else ""}
 
 
+def _find_timeline(project, index=None, name=None):
+    """Cari timeline berdasarkan index 1-based atau nama (cocok persis)."""
+    if index is not None:
+        try:
+            return project.GetTimelineByIndex(int(index))
+        except (TypeError, ValueError):
+            raise BridgeError("index timeline harus berupa angka.", "resolve.invalid_request")
+    if name:
+        count = int(project.GetTimelineCount() or 0)
+        for i in range(1, count + 1):
+            candidate = project.GetTimelineByIndex(i)
+            if candidate is not None and str(candidate.GetName()) == str(name):
+                return candidate
+    return None
+
+
 def _list_timelines(request):
     project = _project()
     count = int(project.GetTimelineCount() or 0)
@@ -406,28 +422,9 @@ def _set_current_timeline(request):
     index = request.get("index")
     name = request.get("name")
 
-    timeline = None
-    if index is not None:
-        try:
-            timeline = project.GetTimelineByIndex(int(index))
-        except (TypeError, ValueError):
-            raise BridgeError(
-                "index timeline harus berupa angka.",
-                "resolve.invalid_request",
-            )
-    elif name:
-        count = int(project.GetTimelineCount() or 0)
-        for i in range(1, count + 1):
-            candidate = project.GetTimelineByIndex(i)
-            if candidate is not None and str(candidate.GetName()) == str(name):
-                timeline = candidate
-                break
-    else:
-        raise BridgeError(
-            "index atau name wajib diisi.",
-            "resolve.invalid_request",
-        )
-
+    if index is None and not name:
+        raise BridgeError("index atau name wajib diisi.", "resolve.invalid_request")
+    timeline = _find_timeline(project, index, name)
     if timeline is None:
         raise BridgeError(
             "Timeline tidak ditemukan di project aktif.",
@@ -494,22 +491,9 @@ def _delete_timeline(request):
     project = _project()
     index = request.get("index")
     name = request.get("name")
-    timeline = None
-    if index is not None:
-        try:
-            timeline = project.GetTimelineByIndex(int(index))
-        except (TypeError, ValueError):
-            raise BridgeError("index timeline harus berupa angka.", "resolve.invalid_request")
-    elif name:
-        count = int(project.GetTimelineCount() or 0)
-        for i in range(1, count + 1):
-            candidate = project.GetTimelineByIndex(i)
-            if candidate is not None and str(candidate.GetName()) == str(name):
-                timeline = candidate
-                break
-    else:
+    if index is None and not name:
         raise BridgeError("index atau name wajib diisi.", "resolve.invalid_request")
-
+    timeline = _find_timeline(project, index, name)
     if timeline is None:
         raise BridgeError("Timeline tidak ditemukan di project aktif.", "resolve.timeline_not_found")
 
@@ -528,22 +512,9 @@ def _duplicate_timeline(request):
 
     index = request.get("index")
     name = request.get("name")
-    source = None
-    if index is not None:
-        try:
-            source = project.GetTimelineByIndex(int(index))
-        except (TypeError, ValueError):
-            raise BridgeError("index timeline harus berupa angka.", "resolve.invalid_request")
-    elif name:
-        count = int(project.GetTimelineCount() or 0)
-        for i in range(1, count + 1):
-            candidate = project.GetTimelineByIndex(i)
-            if candidate is not None and str(candidate.GetName()) == str(name):
-                source = candidate
-                break
-    else:
+    if index is None and not name:
         raise BridgeError("index atau name wajib diisi.", "resolve.invalid_request")
-
+    source = _find_timeline(project, index, name)
     if source is None:
         raise BridgeError("Timeline sumber tidak ditemukan.", "resolve.timeline_not_found")
 
