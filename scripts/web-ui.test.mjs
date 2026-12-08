@@ -52,6 +52,24 @@ test("web UI health dan meta CSRF", async () => {
   }
 });
 
+test("web UI diagnostic bundle endpoint", async () => {
+  const { server, baseUrl } = await startServer();
+  try {
+    const bundle = await (await fetch(`${baseUrl}/api/diagnostic-bundle`)).json();
+    assert.ok(bundle.generated_at);
+    assert.equal(bundle.tool_counts.resolve, 16);
+    assert.equal(bundle.tool_counts.capcut, 14);
+    assert.ok(Array.isArray(bundle.env_keys));
+    assert.ok(bundle.resolve_doctor);
+    assert.ok(bundle.capcut_doctor);
+    const html = await (await fetch(baseUrl)).text();
+    assert.match(html, /id="exportBundle"/);
+  } finally {
+    server.kill("SIGTERM");
+    await new Promise((done) => server.on("exit", done));
+  }
+});
+
 test("web UI menegakkan CSRF token", async () => {
   const { server, baseUrl } = await startServer();
   try {

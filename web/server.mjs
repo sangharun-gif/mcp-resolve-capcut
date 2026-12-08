@@ -478,6 +478,24 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.url === "/api/diagnostic-bundle" && req.method === "GET") {
+      const envKeys = Object.keys(process.env).sort();
+      let resolveDoctor = null;
+      let capcutDoctor = null;
+      try { resolveDoctor = await resolveHandlers.resolveDoctor(); } catch (e) { resolveDoctor = { ok: false, error: String(e?.message || e) }; }
+      try { capcutDoctor = await capcutHandlers.capcutDoctor(); } catch (e) { capcutDoctor = { ok: false, error: String(e?.message || e) }; }
+      sendJson(res, 200, {
+        generated_at: new Date().toISOString(),
+        node: process.version,
+        platform: process.platform,
+        tool_counts: { resolve: Object.keys(resolveHandlers).length, capcut: Object.keys(capcutHandlers).length },
+        env_keys: envKeys,
+        resolve_doctor: resolveDoctor,
+        capcut_doctor: capcutDoctor,
+      });
+      return;
+    }
+
     if (req.url === "/api/resolve-status" && req.method === "GET") {
       if (!requireCsrf(req, res)) return;
       if (inFlight.has("resolve")) {
