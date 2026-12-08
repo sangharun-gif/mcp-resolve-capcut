@@ -50,6 +50,11 @@
       <div id="programStatus" class="status"></div>
       <div id="fields"></div>
       <div class="inline-actions">
+        <select id="history" class="secondary" style="max-width:260px"></select>
+        <button id="savePreset" class="secondary" type="button">Simpan preset</button>
+        <button id="loadPreset" class="secondary" type="button">Muat preset</button>
+      </div>
+      <div class="inline-actions">
         <button id="loadDraftDefaults" class="secondary" type="button">Muat default dari draft</button>
         <span id="draftDefaultStatus" class="status muted"></span>
       </div>
@@ -80,12 +85,78 @@
     const fieldsEl = document.getElementById("fields");
     const statusEl = document.getElementById("status");
     const resultEl = document.getElementById("result");
+    const historyEl = document.getElementById("history");
+    const savePresetBtn = document.getElementById("savePreset");
+    const loadPresetBtn = document.getElementById("loadPreset");
     const programStatusEl = document.getElementById("programStatus");
     const loadDefaultsBtn = document.getElementById("loadDraftDefaults");
     const draftDefaultStatus = document.getElementById("draftDefaultStatus");
     const draftMeta = document.getElementById("draftMeta");
     let activeRun = null;
     let runSequence = 0;
+    const HISTORY_KEY = "mcp-ui-history";
+    function readHistory() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch { return []; } }
+    function writeHistory(items) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items.slice(0, 20))); } catch {} }
+    function refreshHistory() {
+      if (!historyEl) return;
+      historyEl.innerHTML = "";
+      const opt0 = document.createElement("option"); opt0.value = ""; opt0.textContent = "Riwayat..."; historyEl.appendChild(opt0);
+      for (const item of readHistory()) {
+        const opt = document.createElement("option"); opt.value = item.id; opt.textContent = `${item.program}/${item.command}`; historyEl.appendChild(opt);
+      }
+    }
+    refreshHistory();
+    if (historyEl) {
+      historyEl.addEventListener("change", () => {
+        const id = historyEl.value;
+        if (!id) return;
+        const item = readHistory().find((x) => x.id === id);
+        if (!item) return;
+        programEl.value = item.program;
+        renderCommands();
+        commandEl.value = item.command;
+        renderFields();
+        for (const [key, value] of Object.entries(item.args || {})) {
+          const el = document.getElementById(key);
+          if (el) el.value = (typeof value === "object" ? JSON.stringify(value) : value);
+        }
+      });
+    }
+    if (savePresetBtn) {
+      savePresetBtn.addEventListener("click", () => {
+        try {
+          const cmd = commands[programEl.value].find((c) => c.id === commandEl.value);
+          const args = collectArgs(cmd);
+          localStorage.setItem("mcp-ui-preset", JSON.stringify({ program: programEl.value, command: commandEl.value, args }));
+          statusEl.textContent = "Preset disimpan.";
+          statusEl.className = "status ok";
+        } catch (e) {
+          statusEl.textContent = e.message;
+          statusEl.className = "status err";
+        }
+      });
+    }
+    if (loadPresetBtn) {
+      loadPresetBtn.addEventListener("click", () => {
+        try {
+          const preset = JSON.parse(localStorage.getItem("mcp-ui-preset") || "null");
+          if (!preset) return;
+          programEl.value = preset.program;
+          renderCommands();
+          commandEl.value = preset.command;
+          renderFields();
+          for (const [key, value] of Object.entries(preset.args || {})) {
+            const el = document.getElementById(key);
+            if (el) el.value = (typeof value === "object" ? JSON.stringify(value) : value);
+          }
+          statusEl.textContent = "Preset dimuat.";
+          statusEl.className = "status ok";
+        } catch (e) {
+          statusEl.textContent = e.message;
+          statusEl.className = "status err";
+        }
+      });
+    }
     const MUTATING_COMMANDS = new Set([
       "resolveAppendToTimeline", "resolveApplyLut", "resolveCancelRender", "resolveDeleteTimelineItem",
       "resolveCreateTimeline", "resolveDeleteTimeline", "resolveDuplicateTimeline", "resolveAddTrack", "resolveDeleteTrack",
@@ -402,6 +473,13 @@
         });
         const data = await resp.json();
         resultEl.textContent = JSON.stringify(data, null, 2);
+        try {
+          const entry = { id: String(Date.now()) + ":" + cmd.id, program: prog, command: cmd.id, args };
+          const items = readHistory();
+          items.unshift(entry);
+          writeHistory(items);
+          refreshHistory();
+        } catch {}
         if (!cancelStatusShown) {
           if (data.ok) {
             statusEl.textContent = "Berhasil.";
