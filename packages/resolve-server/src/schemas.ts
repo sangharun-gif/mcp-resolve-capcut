@@ -355,7 +355,19 @@ export const setCdlInput = {
   power: z.string().optional(),
   saturation: z.string().optional(),
 };
-export const setCdlSchema = z.object(setCdlInput);
+export const setCdlSchema = z
+  .object(setCdlInput)
+  .refine(
+    (data) =>
+      data.slope !== undefined ||
+      data.offset !== undefined ||
+      data.power !== undefined ||
+      data.saturation !== undefined,
+    {
+      message: "Minimal satu dari slope, offset, power, atau saturation harus diisi.",
+      path: ["slope"],
+    },
+  );
 export type SetCdlInput = z.infer<typeof setCdlSchema>;
 
 /** resolve_apply_grade_from_drx */

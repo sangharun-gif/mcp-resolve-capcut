@@ -43,7 +43,7 @@ import {
 import {
   appendToTimelineInput,
   applyLutInput,
-  setCdlInput,
+  setCdlSchema,
   applyGradeFromDrrxInput,
   copyGradesInput,
   resetGradesInput,
@@ -218,7 +218,7 @@ server.registerTool(
   {
     title: "Apply CDL to clip at playhead",
     description: "Menerapkan CDL (slope/offset/power/saturation) ke node clip video di playhead. Membungkus TimelineItem.SetCDL().",
-    inputSchema: setCdlInput,
+    inputSchema: setCdlSchema,
     outputSchema: setCdlOutput,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
