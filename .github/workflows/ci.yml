@@ -42,3 +42,22 @@ jobs:
       - run: npm audit --omit=dev --audit-level=critical
 
       - run: npm run smoke
+
+
+  integration:
+    name: integration (env-gated)
+    runs-on: macos-latest
+    if: ${{ secrets.RESOLVE_PYTHON != '' || secrets.CAPCUT_CLI != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:integration
+        env:
+          RESOLVE_PYTHON: ${{ secrets.RESOLVE_PYTHON }}
+          RESOLVE_SCRIPT_API: ${{ secrets.RESOLVE_SCRIPT_API }}
+          CAPCUT_CLI: ${{ secrets.CAPCUT_CLI }}

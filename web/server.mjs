@@ -492,7 +492,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.url === "/api/diagnostic-bundle" && req.method === "GET") {
       const envKeys = Object.keys(process.env)
-        .filter((k) => !/TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL|AUTH|CERT/i.test(k))
+        .filter((k) => !/TOKEN|SECRET|PASSWORD|PASS|PWD|KEY|CREDENTIAL|AUTH|CERT/i.test(k))
         .sort();
       let resolveDoctor = null;
       let capcutDoctor = null;
