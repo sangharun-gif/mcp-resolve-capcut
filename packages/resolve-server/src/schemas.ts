@@ -185,14 +185,42 @@ export type GetCurrentProjectInput = Record<string, never>;
 export type ListTimelinesInput = Record<string, never>;
 export type SetCurrentTimelineInput = z.infer<typeof setCurrentTimelineSchema>;
 
-/** resolve_get_render_status */
+/**
+ * resolve_get_render_status — GetRenderJobStatus()/GetRenderJobList().
+ * `wait` mem-polling di sisi MCP sampai semua job terminal; progress dan ETA
+ * tetap berasal dari nilai Resolve.
+ */
 export const getRenderStatusInput = {
   job_ids: z
     .array(z.string().min(1))
     .optional()
     .describe("ID job render. Kosong = semua job di queue."),
+  wait: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Tunggu sampai semua job selesai/gagal sebelum mengembalikan hasil, bukan hanya satu snapshot.",
+    ),
+  timeout_ms: z
+    .number()
+    .int()
+    .min(100)
+    .max(3_600_000)
+    .default(300_000)
+    .describe(
+      "Batas waktu mode tunggu dalam milidetik (hanya dipakai bila wait = true). Default 300000, maksimum 3600000.",
+    ),
+  poll_interval_ms: z
+    .number()
+    .int()
+    .min(100)
+    .max(30_000)
+    .default(2_000)
+    .describe("Jarak antar polling status render dalam milidetik. Default 2000."),
 };
 
 export const getRenderStatusSchema = z.object(getRenderStatusInput);
+
+export type GetRenderStatusOptions = z.input<typeof getRenderStatusSchema>;
 
 export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;

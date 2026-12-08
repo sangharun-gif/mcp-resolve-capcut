@@ -103,6 +103,21 @@ const renderJobStatus = z
   })
   .passthrough();
 
+const renderWaitInfo = z
+  .object({
+    completed: z.boolean().describe("Semua job terminal sebelum batas waktu."),
+    timed_out: z.boolean().describe("Batas waktu habis; jobs berisi snapshot terakhir."),
+    elapsed_ms: z.number().min(0),
+    polls: z.number().int().min(1),
+    percent: z.number().min(0).max(100).describe("Rata-rata CompletionPercentage."),
+    remaining_count: z.number().int().min(0).describe("Job yang belum terminal."),
+    eta_ms: z
+      .number()
+      .nullable()
+      .describe("Jumlah estimasi sisa job berjalan; null bila ada yang belum punya estimasi."),
+  })
+  .passthrough();
+
 export const getRenderStatusOutput = {
   ok: z.boolean(),
   jobs: z.array(renderJobStatus),
@@ -113,4 +128,7 @@ export const getRenderStatusOutput = {
       error: z.string(),
     }),
   ),
+  wait: renderWaitInfo
+    .optional()
+    .describe("Hanya ada bila wait = true."),
 };

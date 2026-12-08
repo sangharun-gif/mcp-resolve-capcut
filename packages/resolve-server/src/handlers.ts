@@ -17,6 +17,7 @@ import {
 } from "./schemas.js";
 import { ResolveError } from "./errors.js";
 import type { ResolveBridge } from "./resolve-bridge.js";
+import { waitForRender } from "./render-wait.js";
 
 /**
  * Handler tool. Setiap handler hanya menerjemahkan parameter tool ke
@@ -103,7 +104,13 @@ export function createHandlers(bridge: ResolveBridge) {
             .join(", ")}`,
         );
       }
-      return bridge.getRenderStatus(parsed.data.job_ids);
+      const { job_ids, wait, timeout_ms, poll_interval_ms } = parsed.data;
+      if (!wait) return bridge.getRenderStatus(job_ids);
+      return waitForRender(bridge, {
+        ...(job_ids !== undefined ? { jobIds: job_ids } : {}),
+        timeoutMs: timeout_ms,
+        pollIntervalMs: poll_interval_ms,
+      });
     },
   };
 }

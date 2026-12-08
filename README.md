@@ -135,10 +135,22 @@ dijalankan otomatis oleh harness ini.
 | `resolve_get_current_project` | – | `{ name }` |
 | `resolve_list_timelines` | – | `{ timelines: [{index, name}], count }` |
 | `resolve_set_current_timeline` | `index?`, `name?` (minimal salah satu wajib) | `{ ok, name }` |
-| `resolve_get_render_status` | `job_ids?` | `{ ok, jobs, count, errors }` |
+| `resolve_get_render_status` | `job_ids?`, `wait?`, `timeout_ms?`, `poll_interval_ms?` | `{ ok, jobs, count, errors, wait? }` |
 
 `resolve_get_render_status` mengembalikan `ok: false` dan daftar `errors` bila
 satu atau lebih job gagal; job yang berhasil tetap ada di `jobs`.
+
+Dengan `wait: true` tool mem-polling `GetRenderJobStatus` sampai semua job
+berstatus terminal (`Complete`, `Failed`, `Cancelled`, `Error`) atau
+`timeout_ms` habis (default 300000, maksimum 3600000; `poll_interval_ms` default
+2000). Hasilnya menambah `wait: { completed, timed_out, elapsed_ms, polls,
+percent, remaining_count, eta_ms }`. `percent` adalah rata-rata
+`CompletionPercentage` dan `eta_ms` jumlah `EstimatedTimeRemainingInMs` job yang
+belum selesai — keduanya nilai Resolve, bukan perkiraan dari waktu berjalan;
+`eta_ms` bernilai `null` bila ada job berjalan yang belum punya estimasi, dan
+`0` bila semua job sudah terminal. Timeout bukan error: hasilnya snapshot
+terakhir dengan `completed: false` dan `timed_out: true`, sementara `ok` dan
+`errors` tetap melaporkan job yang gagal.
 
 `resolve_import_timeline` membuat timeline baru dari file AAF/EDL/XML/FCPXML/OTIO
 (dukungan OTIO tergantung versi Resolve). `timeline_name` menjadi nama timeline;

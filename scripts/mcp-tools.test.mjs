@@ -18,7 +18,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -71,6 +71,26 @@ else:
             "count": 1,
             "errors": [],
         }))
+`;
+
+/**
+ * Helper Python palsu untuk mode tunggu: poll pertama masih `Rendering`, poll
+ * berikutnya `Complete`. Jumlah poll disimpan di file supaya tes membuktikan
+ * server benar-benar memanggil ulang, bukan mengarang hasil akhir.
+ */
+const FAKE_WAIT_BRIDGE = `import json, os, sys
+request = json.load(sys.stdin)
+counter_path = os.environ["RESOLVE_TEST_COUNTER"]
+try:
+    polls = int(open(counter_path).read() or "0")
+except (OSError, ValueError):
+    polls = 0
+open(counter_path, "w").write(str(polls + 1))
+if polls == 0:
+    job = {"job_id": "job-1", "status": "Rendering", "completion_percentage": 40, "estimated_time_remaining_ms": 5000}
+else:
+    job = {"job_id": "job-1", "status": "Complete", "completion_percentage": 100, "estimated_time_remaining_ms": 0}
+print(json.dumps({"ok": True, "jobs": [job], "count": 1, "errors": []}))
 `;
 
 /** Tool baca: satu-satunya yang boleh `readOnlyHint: true`. */
@@ -145,6 +165,52 @@ test("resolve_import_timeline lolos outputSchema lewat tools/call", async () => 
       ok: true,
       name: "Imported Timeline",
     });
+  } finally {
+    session.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolve_get_render_status wait mem-polling dan lolos outputSchema", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-render-wait-"));
+  const bridgePath = join(dir, "fake_wait_bridge.py");
+  const counterPath = join(dir, "polls.txt");
+  await writeFile(bridgePath, FAKE_WAIT_BRIDGE);
+  const session = openMcpSession({
+    scriptPath: resolveServerPath,
+    clientName: "mcp-render-wait-test",
+    env: {
+      RESOLVE_BRIDGE_SCRIPT: bridgePath,
+      RESOLVE_TEST_COUNTER: counterPath,
+    },
+  });
+
+  try {
+    await session.initialize();
+
+    const { result } = await session.request(2, "tools/call", {
+      name: "resolve_get_render_status",
+      arguments: {
+        job_ids: ["job-1"],
+        wait: true,
+        timeout_ms: 5000,
+        poll_interval_ms: 100,
+      },
+    });
+    assert.equal(result.isError, undefined);
+
+    const payload = result.structuredContent;
+    assert.equal(payload.wait.completed, true);
+    assert.equal(payload.wait.timed_out, false);
+    assert.equal(payload.wait.polls, 2);
+    assert.equal(payload.wait.percent, 100);
+    assert.equal(payload.wait.remaining_count, 0);
+    assert.equal(payload.wait.eta_ms, 0);
+    assert.equal(payload.jobs[0].status, "Complete");
+    assert.deepEqual(JSON.parse(result.content[0].text), payload);
+
+    // Dua proses helper sungguhan = dua polling; hasil akhir bukan karangan server.
+    assert.equal((await readFile(counterPath, "utf8")).trim(), "2");
   } finally {
     session.stop();
     await rm(dir, { recursive: true, force: true });

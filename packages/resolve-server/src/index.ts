@@ -336,10 +336,12 @@ server.registerTool(
 server.registerTool(
   "resolve_get_render_status",
   {
-    title: "Get render job status",
+    title: "Get render job status (with optional wait)",
     description:
       "Mengembalikan status render job tertentu, atau semua job di queue bila " +
-      "job_ids kosong. Membungkus Project.GetRenderJobStatus() / GetRenderJobList().",
+      "job_ids kosong. Membungkus Project.GetRenderJobStatus() / GetRenderJobList(). " +
+      "Dengan wait = true, tool mem-polling sampai semua job terminal atau " +
+      "timeout_ms habis, lalu menambah progress rata-rata dan ETA dari Resolve.",
     inputSchema: getRenderStatusInput,
     outputSchema: getRenderStatusOutput,
     annotations: {
