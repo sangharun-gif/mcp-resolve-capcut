@@ -729,7 +729,7 @@ def _doctor(request):
         "python_executable": sys.executable,
         "resolve_module": {"available": False},
         "resolve_running": {"running": False},
-        "project_open": {"open": False, "name": None},
+        "project_open": {"open": False, "name": ""},
         "paths": {
             "resolve_script_api": os.environ.get("RESOLVE_SCRIPT_API")
             or _platform_defaults()[0],
