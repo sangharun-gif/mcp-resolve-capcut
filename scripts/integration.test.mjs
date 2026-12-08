@@ -14,41 +14,52 @@ function callTool(serverPath, toolName, env) {
       env: { ...process.env, ...env },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    let out = "";
+    let buffer = "";
     let err = "";
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (c) => { out += c; });
-    child.stderr.on("data", (c) => { err += c; });
-
-    const send = (msg) => child.stdin.write(JSON.stringify(msg) + "\n");
-
-    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "integration-test", version: "1" } } });
-    setTimeout(() => {
-      send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: toolName, arguments: {} } });
-    }, 200);
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.id === 1 && msg.result) {
+          child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: toolName, arguments: {} } }) + "\n");
+        } else if (msg.id === 2) {
+          clearTimeout(timer);
+          child.stdin.end();
+          child.kill("SIGTERM");
+          resolvePromise({ msg, err });
+        }
+      }
+    });
+    child.stderr.on("data", (chunk) => { err += chunk; });
 
     const timer = setTimeout(() => {
       child.kill("SIGTERM");
-      reject(new Error(`timeout calling ${toolName}; stderr: ${err}; stdout: ${out}`));
-    }, 15000);
+      reject(new Error(`timeout calling ${toolName}; stderr: ${err}; stdout: ${buffer}`));
+    }, 20000);
 
-    child.stdout.on("data", () => {
-      // check if we got the tool response
-      const lines = out.trim().split("\n");
-      for (const line of lines) {
-        try {
-          const msg = JSON.parse(line);
-          if (msg.id === 2) {
-            clearTimeout(timer);
-            child.stdin.end();
-            child.kill("SIGTERM");
-            resolvePromise({ msg, err });
-          }
-        } catch {}
-      }
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "integration-test", version: "1" } } }) + "\n");
+
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
     });
   });
+}
+
+function parseToolResult(msg) {
+  const content = msg?.result?.content;
+  assert.ok(Array.isArray(content) && content.length > 0, "missing content");
+  const text = content[0]?.text;
+  assert.ok(typeof text === "string" && text.length > 0, "missing text");
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { parsed = null; }
+  return parsed ?? text;
 }
 
 const hasResolve = Boolean(process.env.RESOLVE_PYTHON && process.env.RESOLVE_SCRIPT_API);
@@ -60,7 +71,9 @@ test("integration: resolve_doctor returns structured result", { skip: !hasResolv
     "resolve_doctor",
     { RESOLVE_PYTHON: process.env.RESOLVE_PYTHON, RESOLVE_SCRIPT_API: process.env.RESOLVE_SCRIPT_API },
   );
-  assert.ok(msg.result, `no result: ${JSON.stringify(msg)}`);
+  const result = parseToolResult(msg);
+  assert.equal(typeof result, "object");
+  assert.ok("ok" in result, "doctor result missing ok");
 });
 
 test("integration: capcut_doctor returns structured result", { skip: !hasCapCut }, async () => {
@@ -69,5 +82,7 @@ test("integration: capcut_doctor returns structured result", { skip: !hasCapCut 
     "capcut_doctor",
     { CAPCUT_CLI: process.env.CAPCUT_CLI },
   );
-  assert.ok(msg.result, `no result: ${JSON.stringify(msg)}`);
+  const result = parseToolResult(msg);
+  assert.equal(typeof result, "object");
+  assert.ok("ok" in result, "doctor result missing ok");
 });
