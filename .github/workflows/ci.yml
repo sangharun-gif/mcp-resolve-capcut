@@ -38,3 +38,5 @@ jobs:
       # Uji live (scripts/live.test.mjs) tidak berjalan tanpa env khususnya,
       # jadi aman dipanggil di CI.
       - run: npm test
+
+      - run: npm run smoke
