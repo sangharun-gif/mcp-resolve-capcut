@@ -346,3 +346,34 @@ export const setMediaMetadataInput = {
 };
 export const setMediaMetadataSchema = z.object(setMediaMetadataInput);
 export type SetMediaMetadataInput = z.infer<typeof setMediaMetadataSchema>;
+
+/** resolve_set_cdl */
+export const setCdlInput = {
+  node_index: z.number().int().min(1).optional(),
+  slope: z.string().optional(),
+  offset: z.string().optional(),
+  power: z.string().optional(),
+  saturation: z.string().optional(),
+};
+export const setCdlSchema = z.object(setCdlInput);
+export type SetCdlInput = z.infer<typeof setCdlSchema>;
+
+/** resolve_apply_grade_from_drx */
+export const applyGradeFromDrrxInput = {
+  path: z.string().min(1),
+  grade_mode: z.number().int().min(0).max(2).optional(),
+};
+export const applyGradeFromDrrxSchema = z.object(applyGradeFromDrrxInput);
+export type ApplyGradeFromDrrxInput = z.infer<typeof applyGradeFromDrrxSchema>;
+
+/** resolve_copy_grades */
+export const copyGradesInput = {
+  target_item_ids: z.array(z.string().min(1)).min(1),
+};
+export const copyGradesSchema = z.object(copyGradesInput);
+export type CopyGradesInput = z.infer<typeof copyGradesSchema>;
+
+/** resolve_reset_grades */
+export const resetGradesInput = {};
+export const resetGradesSchema = z.object(resetGradesInput);
+export type ResetGradesInput = z.infer<typeof resetGradesSchema>;

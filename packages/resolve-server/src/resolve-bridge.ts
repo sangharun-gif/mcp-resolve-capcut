@@ -85,6 +85,18 @@ export interface ResolveBridge {
   /** Graph.SetLUT(nodeIndex, lutPath) -> bool */
   applyLut(lutPath: string, nodeIndex: number): Promise<LutResult>;
 
+  /** TimelineItem.SetCDL(cdlMap) -> bool */
+  setCdl(input: SetCdlInput): Promise<SetCdlResult>;
+
+  /** Graph.ApplyGradeFromDRX(path, gradeMode) -> bool */
+  applyGradeFromDrrx(input: ApplyGradeFromDrrxInput): Promise<ApplyGradeFromDrrxResult>;
+
+  /** TimelineItem.CopyGrades(targets) -> bool */
+  copyGrades(targetItemIds: string[]): Promise<CopyGradesResult>;
+
+  /** Graph.ResetAllGrades() -> bool */
+  resetGrades(): Promise<ResetGradesResult>;
+
   /** MediaPool.ImportTimelineFromFile(filePath, importOptions) -> Timeline */
   importTimeline(input: ImportTimelineInput): Promise<ImportTimelineResult>;
 
@@ -196,6 +208,43 @@ export interface LutResult {
   lut_path: string;
   node_index: number;
   /** TimelineItem.GetName() clip di playhead. */
+  clip_name: string | null;
+}
+
+export interface SetCdlInput {
+  node_index?: number;
+  slope?: string;
+  offset?: string;
+  power?: string;
+  saturation?: string;
+}
+
+export interface SetCdlResult {
+  ok: boolean;
+  node_index: number;
+  clip_name: string | null;
+}
+
+export interface ApplyGradeFromDrrxInput {
+  path: string;
+  grade_mode?: number;
+}
+
+export interface ApplyGradeFromDrrxResult {
+  ok: boolean;
+  path: string;
+  grade_mode: number;
+  clip_name: string | null;
+}
+
+export interface CopyGradesResult {
+  ok: boolean;
+  source_clip_name: string | null;
+  target_count: number;
+}
+
+export interface ResetGradesResult {
+  ok: boolean;
   clip_name: string | null;
 }
 
@@ -531,6 +580,33 @@ export function createBridge(): ResolveBridge {
         node_index: nodeIndex,
       });
     },
+
+    setCdl: (input) =>
+      invoke<SetCdlResult>({
+        op: "set_cdl",
+        node_index: input.node_index ?? 1,
+        ...(input.slope !== undefined ? { slope: input.slope } : {}),
+        ...(input.offset !== undefined ? { offset: input.offset } : {}),
+        ...(input.power !== undefined ? { power: input.power } : {}),
+        ...(input.saturation !== undefined ? { saturation: input.saturation } : {}),
+      }),
+
+    applyGradeFromDrrx: (input) => {
+      assertSafePath(input.path, "path");
+      return invoke<ApplyGradeFromDrrxResult>({
+        op: "apply_grade_from_drx",
+        path: input.path,
+        grade_mode: input.grade_mode ?? 0,
+      });
+    },
+
+    copyGrades: (targetItemIds) =>
+      invoke<CopyGradesResult>({
+        op: "copy_grades",
+        target_item_ids: targetItemIds,
+      }),
+
+    resetGrades: () => invoke<ResetGradesResult>({ op: "reset_grades" }),
 
     importTimeline: (input) => {
       assertSafePath(input.path, "path");

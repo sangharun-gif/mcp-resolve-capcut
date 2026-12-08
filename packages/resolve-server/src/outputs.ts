@@ -51,6 +51,30 @@ export const importTimelineOutput = {
   name: z.string().describe("Timeline.GetName() timeline yang baru dibuat."),
 };
 
+export const setCdlOutput = {
+  ok: z.boolean(),
+  node_index: z.number(),
+  clip_name: z.string().nullable(),
+};
+
+export const applyGradeFromDrrxOutput = {
+  ok: z.boolean(),
+  path: z.string(),
+  grade_mode: z.number(),
+  clip_name: z.string().nullable(),
+};
+
+export const copyGradesOutput = {
+  ok: z.boolean(),
+  source_clip_name: z.string().nullable(),
+  target_count: z.number(),
+};
+
+export const resetGradesOutput = {
+  ok: z.boolean(),
+  clip_name: z.string().nullable(),
+};
+
 export const applyLutOutput = {
   ok: z.boolean(),
   lut_path: z.string(),

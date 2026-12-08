@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 21 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 28 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -13,6 +13,10 @@ import { createHandlers } from "./handlers.js";
 import {
   appendToTimelineOutput,
   applyLutOutput,
+  setCdlOutput,
+  applyGradeFromDrrxOutput,
+  copyGradesOutput,
+  resetGradesOutput,
   importTimelineOutput,
   getCurrentProjectOutput,
   importMediaOutput,
@@ -39,6 +43,10 @@ import {
 import {
   appendToTimelineInput,
   applyLutInput,
+  setCdlInput,
+  applyGradeFromDrrxInput,
+  copyGradesInput,
+  resetGradesInput,
   importTimelineInput,
   getCurrentProjectInput,
   importMediaInput,
@@ -202,6 +210,62 @@ server.registerTool(
     } catch (error) {
       return fail(error);
     }
+  },
+);
+
+server.registerTool(
+  "resolve_set_cdl",
+  {
+    title: "Apply CDL to clip at playhead",
+    description: "Menerapkan CDL (slope/offset/power/saturation) ke node clip video di playhead. Membungkus TimelineItem.SetCDL().",
+    inputSchema: setCdlInput,
+    outputSchema: setCdlOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveSetCdl(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_apply_grade_from_drx",
+  {
+    title: "Apply grade from DRX",
+    description: "Menerapkan grade dari file .drx ke clip video di playhead. Membungkus Graph.ApplyGradeFromDRX().",
+    inputSchema: applyGradeFromDrrxInput,
+    outputSchema: applyGradeFromDrrxOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveApplyGradeFromDrrx(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_copy_grades",
+  {
+    title: "Copy grades to target clips",
+    description: "Menyalin grade dari clip di playhead ke clip target. Membungkus TimelineItem.CopyGrades().",
+    inputSchema: copyGradesInput,
+    outputSchema: copyGradesOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveCopyGrades(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_reset_grades",
+  {
+    title: "Reset grades on clip at playhead",
+    description: "Mereset semua grade pada clip video di playhead. Membungkus Graph.ResetAllGrades().",
+    inputSchema: resetGradesInput,
+    outputSchema: resetGradesOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveResetGrades()); } catch (error) { return fail(error); }
   },
 );
 
@@ -622,4 +686,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 21 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 28 tool terdaftar");

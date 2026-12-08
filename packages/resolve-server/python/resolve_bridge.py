@@ -332,6 +332,147 @@ def _apply_lut(request):
     }
 
 
+def _set_cdl(request):
+    node_index = int(request.get("node_index") or 1)
+    slope = request.get("slope")
+    offset = request.get("offset")
+    power = request.get("power")
+    saturation = request.get("saturation")
+
+    timeline = _project().GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError(
+            "Tidak ada timeline aktif di project.",
+            "resolve.timeline_missing",
+        )
+    item = timeline.GetCurrentVideoItem()
+    if item is None:
+        raise BridgeError(
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video.",
+            "resolve.playhead_clip_missing",
+        )
+
+    cdl = {"NodeIndex": str(node_index)}
+    if slope is not None:
+        cdl["Slope"] = str(slope)
+    if offset is not None:
+        cdl["Offset"] = str(offset)
+    if power is not None:
+        cdl["Power"] = str(power)
+    if saturation is not None:
+        cdl["Saturation"] = str(saturation)
+    if len(cdl) == 1:
+        raise BridgeError(
+            "Minimal satu dari slope, offset, power, atau saturation harus diisi.",
+            "resolve.invalid_request",
+        )
+
+    return {
+        "ok": bool(item.SetCDL(cdl)),
+        "node_index": node_index,
+        "clip_name": item.GetName() or None,
+    }
+
+
+def _apply_grade_from_drx(request):
+    path = request.get("path")
+    if not path:
+        raise BridgeError("path tidak boleh kosong.", "resolve.invalid_request")
+    grade_mode = int(request.get("grade_mode") or 0)
+    if grade_mode not in (0, 1, 2):
+        raise BridgeError("grade_mode harus 0, 1, atau 2.", "resolve.invalid_request")
+
+    timeline = _project().GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError(
+            "Tidak ada timeline aktif di project.",
+            "resolve.timeline_missing",
+        )
+    item = timeline.GetCurrentVideoItem()
+    if item is None:
+        raise BridgeError(
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video.",
+            "resolve.playhead_clip_missing",
+        )
+    graph = item.GetNodeGraph()
+    if graph is None:
+        raise BridgeError(
+            "Clip di playhead tidak punya Node Graph.",
+            "resolve.node_graph_missing",
+        )
+
+    return {
+        "ok": bool(graph.ApplyGradeFromDRX(str(path), grade_mode)),
+        "path": str(path),
+        "grade_mode": grade_mode,
+        "clip_name": item.GetName() or None,
+    }
+
+
+def _copy_grades(request):
+    target_ids = request.get("target_item_ids") or []
+    if not isinstance(target_ids, list) or not target_ids:
+        raise BridgeError(
+            "target_item_ids harus berupa array id yang tidak kosong.",
+            "resolve.invalid_request",
+        )
+
+    timeline = _project().GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError(
+            "Tidak ada timeline aktif di project.",
+            "resolve.timeline_missing",
+        )
+    source = timeline.GetCurrentVideoItem()
+    if source is None:
+        raise BridgeError(
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video.",
+            "resolve.playhead_clip_missing",
+        )
+
+    targets = []
+    for tid in target_ids:
+        found = _find_timeline_item(timeline, str(tid))
+        if found is None:
+            raise BridgeError(
+                "Timeline item %r tidak ditemukan." % str(tid),
+                "resolve.invalid_request",
+            )
+        targets.append(found)
+
+    return {
+        "ok": bool(source.CopyGrades(targets)),
+        "source_clip_name": source.GetName() or None,
+        "target_count": len(targets),
+    }
+
+
+def _reset_grades(request):
+    timeline = _project().GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError(
+            "Tidak ada timeline aktif di project.",
+            "resolve.timeline_missing",
+        )
+    item = timeline.GetCurrentVideoItem()
+    if item is None:
+        raise BridgeError(
+            "Tidak ada clip video di playhead; pindahkan playhead ke clip video.",
+            "resolve.playhead_clip_missing",
+        )
+    graph = item.GetNodeGraph()
+    if graph is None:
+        raise BridgeError(
+            "Clip di playhead tidak punya Node Graph.",
+            "resolve.node_graph_missing",
+        )
+
+    return {
+        "ok": bool(graph.ResetAllGrades()),
+        "clip_name": item.GetName() or None,
+    }
+
+
 def _set_render_job(request):
     render_format = request.get("format")
     codec = request.get("codec")
@@ -999,6 +1140,10 @@ OPERATIONS = {
     "append_to_timeline": _append_to_timeline,
     "import_timeline": _import_timeline,
     "apply_lut": _apply_lut,
+    "set_cdl": _set_cdl,
+    "apply_grade_from_drx": _apply_grade_from_drx,
+    "copy_grades": _copy_grades,
+    "reset_grades": _reset_grades,
     "set_render_job": _set_render_job,
     "start_render": _start_render,
     "get_current_project": _get_current_project,

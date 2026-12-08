@@ -3,6 +3,10 @@ import { spawnSync } from "node:child_process";
 import type {
   AppendToTimelineInput,
   ApplyLutInput,
+  SetCdlInput,
+  ApplyGradeFromDrrxInput,
+  CopyGradesInput,
+  ResetGradesInput,
   GetCurrentProjectInput,
   ImportMediaInput,
   ListTimelinesInput,
@@ -93,6 +97,22 @@ export function createHandlers(bridge: ResolveBridge) {
 
     async resolveApplyLut(input: ApplyLutInput) {
       return bridge.applyLut(input.lut_path, input.node_index);
+    },
+
+    async resolveSetCdl(input: SetCdlInput) {
+      return bridge.setCdl(input);
+    },
+
+    async resolveApplyGradeFromDrrx(input: ApplyGradeFromDrrxInput) {
+      return bridge.applyGradeFromDrrx(input);
+    },
+
+    async resolveCopyGrades(input: CopyGradesInput) {
+      return bridge.copyGrades(input.target_item_ids);
+    },
+
+    async resolveResetGrades() {
+      return bridge.resetGrades();
     },
 
     async resolveImportTimeline(input: ImportTimelineInput) {

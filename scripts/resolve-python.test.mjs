@@ -43,6 +43,14 @@ class Graph:
         _log("Graph.SetLUT", node_index, lut_path)
         return True
 
+    def ApplyGradeFromDRX(self, path, grade_mode):
+        _log("Graph.ApplyGradeFromDRX", path, grade_mode)
+        return True
+
+    def ResetAllGrades(self):
+        _log("Graph.ResetAllGrades")
+        return True
+
 
 class TimelineItem:
     def __init__(self, name, media_pool_item_id):
@@ -81,6 +89,14 @@ class TimelineItem:
 
     def GetNodeGraph(self):
         return Graph()
+
+    def SetCDL(self, cdl):
+        _log("TimelineItem.SetCDL", cdl)
+        return True
+
+    def CopyGrades(self, targets):
+        _log("TimelineItem.CopyGrades", [target.GetUniqueId() for target in targets])
+        return True
 
     def SetStart(self, frame):
         _log("TimelineItem.SetStart", frame)
@@ -534,6 +550,69 @@ test("helper Python Resolve memanggil fusionscript yang terverifikasi", { skip }
       );
       assert.equal(run.status, 1);
       assert.match(run.error(), /playhead/);
+    });
+
+    await t.test("set_cdl memanggil TimelineItem.SetCDL", async () => {
+      const run = await runBridge({
+        op: "set_cdl",
+        node_index: 2,
+        slope: "0.5 0.4 0.2",
+        offset: "0.1 0.1 0.1",
+        power: "1 1 1",
+        saturation: "0.8",
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        node_index: 2,
+        clip_name: "Clip A",
+      });
+      const call = run.calls.find((entry) => entry.call === "TimelineItem.SetCDL");
+      assert.equal(call.args[0].NodeIndex, "2");
+      assert.equal(call.args[0].Slope, "0.5 0.4 0.2");
+    });
+
+    await t.test("apply_grade_from_drx memanggil Graph.ApplyGradeFromDRX", async () => {
+      const run = await runBridge({
+        op: "apply_grade_from_drx",
+        path: "/grades/look.drx",
+        grade_mode: 1,
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        path: "/grades/look.drx",
+        grade_mode: 1,
+        clip_name: "Clip A",
+      });
+      const call = run.calls.find((entry) => entry.call === "Graph.ApplyGradeFromDRX");
+      assert.deepEqual(call.args, ["/grades/look.drx", 1]);
+    });
+
+    await t.test("copy_grades memanggil TimelineItem.CopyGrades", async () => {
+      const run = await runBridge({
+        op: "copy_grades",
+        target_item_ids: ["tl-mp-1"],
+      });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        source_clip_name: "Clip A",
+        target_count: 1,
+      });
+      const call = run.calls.find((entry) => entry.call === "TimelineItem.CopyGrades");
+      assert.deepEqual(call.args, [["tl-mp-1"]]);
+    });
+
+    await t.test("reset_grades memanggil Graph.ResetAllGrades", async () => {
+      const run = await runBridge({ op: "reset_grades" });
+      assert.equal(run.status, 0, run.stderr);
+      assert.deepEqual(run.json(), {
+        ok: true,
+        clip_name: "Clip A",
+      });
+      const call = run.calls.find((entry) => entry.call === "Graph.ResetAllGrades");
+      assert.deepEqual(call.args, []);
     });
 
     await t.test("set_render_job: format/codec, settings, lalu AddRenderJob", async () => {

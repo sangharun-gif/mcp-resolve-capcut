@@ -1,13 +1,13 @@
 # MCP Resolve + CapCut (skeleton)
 
-Dua server MCP terpisah, total **46 tool** berbasis tugas:
+Dua server MCP terpisah, total **50 tool** berbasis tugas:
 
 | Server | Entry | Tool |
 | --- | --- | --- |
-| DaVinci Resolve | `packages/resolve-server` | 24 |
+| DaVinci Resolve | `packages/resolve-server` | 28 |
 | CapCut | `packages/capcut-server` | 22 |
 
-Bridge Resolve **nyata untuk 24 tool**: setiap tool menjalankan helper Python
+Bridge Resolve **nyata untuk 28 tool**: setiap tool menjalankan helper Python
 `packages/resolve-server/python/resolve_bridge.py` (interpreter lewat env
 `RESOLVE_PYTHON`, default `python3`; path helper lewat `RESOLVE_BRIDGE_SCRIPT`)
 yang memuat `DaVinciResolveScript`. Satu request JSON dikirim lewat stdin dan
@@ -133,6 +133,10 @@ dijalankan otomatis oleh harness ini.
 | `resolve_append_to_timeline` | `clips: [{media_pool_item_id, start_frame?, end_frame?, track_index?, record_frame?, media_type?}]` | `{ ok, appended: [{timeline_item_id, name, start_frame, end_frame, track_index, media_type}], count }` |
 | `resolve_import_timeline` | `path`, `timeline_name?`, `import_source_clips?`, `source_clips_path?`, `interlace_processing?` | `{ ok, name }` |
 | `resolve_apply_lut` | `lut_path`, `node_index` (default 1) | `{ ok, lut_path, node_index, clip_name }` |
+| `resolve_set_cdl` | `node_index?`, `slope?`, `offset?`, `power?`, `saturation?` | `{ ok, node_index, clip_name }` |
+| `resolve_apply_grade_from_drx` | `path`, `grade_mode?` (0/1/2) | `{ ok, path, grade_mode, clip_name }` |
+| `resolve_copy_grades` | `target_item_ids: string[]` | `{ ok, source_clip_name, target_count }` |
+| `resolve_reset_grades` | – | `{ ok, clip_name }` |
 | `resolve_set_render_job` | `format`, `codec`, `settings?` | `{ ok, job_id, format, codec, settings }` |
 | `resolve_start_render` | `job_ids?: string[]` | `{ ok, job_ids }` |
 | `resolve_get_current_project` | – | `{ name }` |
