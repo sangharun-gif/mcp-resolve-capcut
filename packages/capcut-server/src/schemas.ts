@@ -293,3 +293,38 @@ export const keyframeInput = {
 
 export const keyframeSchema = z.object(keyframeInput);
 export type KeyframeInput = z.infer<typeof keyframeSchema>;
+
+
+/** capcut_set_position */
+export const setPositionInput = {
+  draft_path: z.string().min(1),
+  segment_id: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  time_us: z.number().int().min(0).optional(),
+  easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out", "hold"]).optional(),
+};
+export const setPositionSchema = z.object(setPositionInput);
+export type SetPositionInput = z.infer<typeof setPositionSchema>;
+
+/** capcut_set_scale */
+export const setScaleInput = {
+  draft_path: z.string().min(1),
+  segment_id: z.string().min(1),
+  scale: z.number(),
+  time_us: z.number().int().min(0).optional(),
+  easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out", "hold"]).optional(),
+};
+export const setScaleSchema = z.object(setScaleInput);
+export type SetScaleInput = z.infer<typeof setScaleSchema>;
+
+/** capcut_set_rotation */
+export const setRotationInput = {
+  draft_path: z.string().min(1),
+  segment_id: z.string().min(1),
+  degrees: z.number(),
+  time_us: z.number().int().min(0).optional(),
+  easing: z.enum(["linear", "ease-in", "ease-out", "ease-in-out", "hold"]).optional(),
+};
+export const setRotationSchema = z.object(setRotationInput);
+export type SetRotationInput = z.infer<typeof setRotationSchema>;

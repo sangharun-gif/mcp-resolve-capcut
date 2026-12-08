@@ -327,3 +327,22 @@ export const deleteTrackInput = {
 
 export const deleteTrackSchema = z.object(deleteTrackInput);
 export type DeleteTrackInput = z.infer<typeof deleteTrackSchema>;
+
+/** resolve_list_media_pool_items */
+export const listMediaPoolItemsInput = {};
+export const listMediaPoolItemsSchema = z.object(listMediaPoolItemsInput);
+export type ListMediaPoolItemsInput = z.infer<typeof listMediaPoolItemsSchema>;
+
+/** resolve_create_bin */
+export const createBinInput = { name: z.string().min(1) };
+export const createBinSchema = z.object(createBinInput);
+export type CreateBinInput = z.infer<typeof createBinSchema>;
+
+/** resolve_set_media_metadata */
+export const setMediaMetadataInput = {
+  item_id: z.string().min(1),
+  key: z.string().min(1),
+  value: z.unknown(),
+};
+export const setMediaMetadataSchema = z.object(setMediaMetadataInput);
+export type SetMediaMetadataInput = z.infer<typeof setMediaMetadataSchema>;

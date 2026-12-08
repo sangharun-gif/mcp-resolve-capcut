@@ -25,6 +25,9 @@ import {
   setVolumeOutput,
   setOpacityOutput,
   keyframeOutput,
+  setPositionOutput,
+  setScaleOutput,
+  setRotationOutput,
 } from "./outputs.js";
 import {
   addAudioInput,
@@ -43,6 +46,9 @@ import {
   setVolumeInput,
   setOpacityInput,
   keyframeInput,
+  setPositionInput,
+  setScaleInput,
+  setRotationInput,
 } from "./schemas.js";
 import { createBridge, killActiveCommands } from "./capcut-bridge.js";
 import {
@@ -357,6 +363,48 @@ server.registerTool(
 );
 
 server.registerTool(
+  "capcut_set_position",
+  {
+    title: "Set position",
+    description: "Menambah keyframe position_x/position_y pada segment. Membungkus `capcut keyframe`.",
+    inputSchema: setPositionInput,
+    outputSchema: setPositionOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutSetPosition(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "capcut_set_scale",
+  {
+    title: "Set scale",
+    description: "Menambah keyframe uniform_scale pada segment. Membungkus `capcut keyframe`.",
+    inputSchema: setScaleInput,
+    outputSchema: setScaleOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutSetScale(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "capcut_set_rotation",
+  {
+    title: "Set rotation",
+    description: "Menambah keyframe rotation pada segment. Membungkus `capcut keyframe`.",
+    inputSchema: setRotationInput,
+    outputSchema: setRotationOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.capcutSetRotation(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
   "capcut_render",
   {
     title: "Render a proxy preview",
@@ -511,4 +559,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[capcut-mcp] server siap (stdio), 16 tool terdaftar");
+console.error("[capcut-mcp] server siap (stdio), 19 tool terdaftar");

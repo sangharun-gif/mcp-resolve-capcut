@@ -399,6 +399,101 @@ def _find_timeline(project, index=None, name=None):
     return None
 
 
+def _collect_media_pool_items(folder, acc):
+    try:
+        for item in (folder.GetClipList() or []):
+            try:
+                acc.append({
+                    "media_pool_item_id": str(item.GetUniqueId()),
+                    "name": str(item.GetName() if hasattr(item, "GetName") else ""),
+                    "path": str(item.GetClipProperty("File Path") if hasattr(item, "GetClipProperty") else ""),
+                })
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        for sub in (folder.GetSubFolderList() or []):
+            _collect_media_pool_items(sub, acc)
+    except Exception:
+        pass
+
+
+def _list_media_pool_items(request):
+    project = _project()
+    mp = project.GetMediaPool()
+    root = mp.GetRootFolder() if hasattr(mp, "GetRootFolder") else None
+    if root is None:
+        raise BridgeError("Media Pool root tidak tersedia.", "resolve.unsupported_api")
+    acc = []
+    _collect_media_pool_items(root, acc)
+    return {"items": acc, "count": len(acc)}
+
+
+def _create_bin(request):
+    name = str(request.get("name") or "").strip()
+    if not name:
+        raise BridgeError("name bin wajib diisi.", "resolve.invalid_request")
+    project = _project()
+    mp = project.GetMediaPool()
+    root = mp.GetRootFolder() if hasattr(mp, "GetRootFolder") else None
+    if root is None:
+        raise BridgeError("Media Pool root tidak tersedia.", "resolve.unsupported_api")
+    folder = None
+    if hasattr(mp, "CreateSubFolder"):
+        folder = mp.CreateSubFolder(root, name)
+    elif hasattr(root, "CreateSubFolder"):
+        folder = root.CreateSubFolder(name)
+    elif hasattr(mp, "AddSubFolder"):
+        folder = mp.AddSubFolder(root, name)
+    if folder is False or folder is None:
+        raise BridgeError("Gagal membuat bin.", "resolve.create_bin_failed")
+    return {"ok": True, "name": name}
+
+
+def _set_media_metadata(request):
+    item_id = str(request.get("item_id") or "")
+    if not item_id:
+        raise BridgeError("item_id wajib diisi.", "resolve.invalid_request")
+    key = str(request.get("key") or "")
+    if not key:
+        raise BridgeError("key metadata wajib diisi.", "resolve.invalid_request")
+    value = request.get("value")
+    project = _project()
+    mp = project.GetMediaPool()
+    root = mp.GetRootFolder() if hasattr(mp, "GetRootFolder") else None
+    if root is None:
+        raise BridgeError("Media Pool root tidak tersedia.", "resolve.unsupported_api")
+    acc = []
+    _collect_media_pool_items(root, acc)
+    target = None
+    # need actual item object; re-traverse to find
+    def _find(folder):
+        nonlocal target
+        try:
+            for item in (folder.GetClipList() or []):
+                if str(item.GetUniqueId()) == item_id:
+                    target = item
+                    return True
+        except Exception:
+            pass
+        try:
+            for sub in (folder.GetSubFolderList() or []):
+                if _find(sub):
+                    return True
+        except Exception:
+            pass
+        return False
+    _find(root)
+    if target is None:
+        raise BridgeError("MediaPoolItem tidak ditemukan.", "resolve.media_item_not_found")
+    if not hasattr(target, "SetClipProperty"):
+        raise BridgeError("Resolve tidak mendukung SetClipProperty().", "resolve.unsupported_api")
+    if not target.SetClipProperty(key, value):
+        raise BridgeError("SetClipProperty ditolak Resolve.", "resolve.set_metadata_failed")
+    return {"ok": True, "item_id": item_id, "key": key}
+
+
 def _list_timelines(request):
     project = _project()
     count = int(project.GetTimelineCount() or 0)
@@ -908,6 +1003,9 @@ OPERATIONS = {
     "start_render": _start_render,
     "get_current_project": _get_current_project,
     "list_timelines": _list_timelines,
+    "list_media_pool_items": _list_media_pool_items,
+    "create_bin": _create_bin,
+    "set_media_metadata": _set_media_metadata,
     "set_current_timeline": _set_current_timeline,
     "create_timeline": _create_timeline,
     "delete_timeline": _delete_timeline,

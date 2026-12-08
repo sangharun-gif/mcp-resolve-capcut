@@ -20,6 +20,9 @@ import type {
   DuplicateTimelineInput,
   AddTrackInput,
   DeleteTrackInput,
+  ListMediaPoolItemsInput,
+  CreateBinInput,
+  SetMediaMetadataInput,
 } from "./schemas.js";
 import {
   setCurrentTimelineSchema,
@@ -125,6 +128,18 @@ export function createHandlers(bridge: ResolveBridge) {
 
     async resolveListTimelines(_input: ListTimelinesInput) {
       return bridge.listTimelines();
+    },
+
+    async resolveListMediaPoolItems() {
+      return bridge.listMediaPoolItems();
+    },
+
+    async resolveCreateBin(input: CreateBinInput) {
+      return bridge.createBin(input.name);
+    },
+
+    async resolveSetMediaMetadata(input: SetMediaMetadataInput) {
+      return bridge.setMediaMetadata({ item_id: input.item_id, key: input.key, value: input.value });
     },
 
     async resolveSetCurrentTimeline(input: SetCurrentTimelineInput) {

@@ -247,3 +247,19 @@ export const deleteTrackOutput = {
   track_type: z.string(),
   track_index: z.number().int().min(1),
 };
+
+export const listMediaPoolItemsOutput = {
+  items: z.array(z.object({ media_pool_item_id: z.string(), name: z.string(), path: z.string() }).passthrough()),
+  count: z.number(),
+};
+
+export const createBinOutput = {
+  ok: z.boolean(),
+  name: z.string(),
+};
+
+export const setMediaMetadataOutput = {
+  ok: z.boolean(),
+  item_id: z.string(),
+  key: z.string(),
+};

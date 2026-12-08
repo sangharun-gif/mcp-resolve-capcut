@@ -18,6 +18,9 @@ import {
   importMediaOutput,
   listProjectsOutput,
   listTimelinesOutput,
+  listMediaPoolItemsOutput,
+  createBinOutput,
+  setMediaMetadataOutput,
   setCurrentTimelineOutput,
   setRenderJobOutput,
   startRenderOutput,
@@ -40,6 +43,9 @@ import {
   getCurrentProjectInput,
   importMediaInput,
   listTimelinesInput,
+  listMediaPoolItemsInput,
+  createBinInput,
+  setMediaMetadataInput,
   setCurrentTimelineInput,
   setRenderJobInput,
   startRenderInput,
@@ -322,6 +328,48 @@ server.registerTool(
     } catch (error) {
       return fail(error);
     }
+  },
+);
+
+server.registerTool(
+  "resolve_list_media_pool_items",
+  {
+    title: "List media pool items",
+    description: "Mengembalikan daftar item Media Pool (rekursif).",
+    inputSchema: listMediaPoolItemsInput,
+    outputSchema: listMediaPoolItemsOutput,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  async () => {
+    try { return reply(await handlers.resolveListMediaPoolItems()); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_create_bin",
+  {
+    title: "Create media pool bin",
+    description: "Membuat bin baru di Media Pool root.",
+    inputSchema: createBinInput,
+    outputSchema: createBinOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveCreateBin(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_set_media_metadata",
+  {
+    title: "Set media metadata",
+    description: "Set ClipProperty pada item Media Pool.",
+    inputSchema: setMediaMetadataInput,
+    outputSchema: setMediaMetadataOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveSetMediaMetadata(input)); } catch (error) { return fail(error); }
   },
 );
 

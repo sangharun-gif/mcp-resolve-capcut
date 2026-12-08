@@ -100,6 +100,15 @@ export interface ResolveBridge {
   /** Project.GetTimelineCount() + GetTimelineByIndex() -> list */
   listTimelines(): Promise<ListTimelinesResult>;
 
+  /** MediaPool: list items recursively. */
+  listMediaPoolItems(): Promise<{ items: { media_pool_item_id: string; name: string; path: string }[]; count: number }>;
+
+  /** MediaPool: create bin. */
+  createBin(name: string): Promise<{ ok: true; name: string }>;
+
+  /** MediaPoolItem.SetClipProperty(key, value). */
+  setMediaMetadata(input: { item_id: string; key: string; value: unknown }): Promise<{ ok: true; item_id: string; key: string }>;
+
   /** Project.SetCurrentTimeline(timeline) -> bool */
   setCurrentTimeline(input: SetCurrentTimelineInput): Promise<SetCurrentTimelineResult>;
 
@@ -569,6 +578,12 @@ export function createBridge(): ResolveBridge {
       invoke<CurrentProjectResult>({ op: "get_current_project" }),
 
     listTimelines: () => invoke<ListTimelinesResult>({ op: "list_timelines" }),
+
+    listMediaPoolItems: () => invoke<{ items: { media_pool_item_id: string; name: string; path: string }[]; count: number }>({ op: "list_media_pool_items" }),
+
+    createBin: (name) => invoke<{ ok: true; name: string }>({ op: "create_bin", name }),
+
+    setMediaMetadata: (input) => invoke<{ ok: true; item_id: string; key: string }>({ op: "set_media_metadata", item_id: input.item_id, key: input.key, value: input.value }),
 
     setCurrentTimeline: (input) =>
       invoke<SetCurrentTimelineResult>({

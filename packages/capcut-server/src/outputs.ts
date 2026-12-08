@@ -237,3 +237,8 @@ export const keyframeOutput = {
   added: z.number(),
   lists: z.array(z.object({ property: z.string(), count: z.number() }).passthrough()),
 };
+
+
+export const setPositionOutput = keyframeOutput;
+export const setScaleOutput = keyframeOutput;
+export const setRotationOutput = keyframeOutput;

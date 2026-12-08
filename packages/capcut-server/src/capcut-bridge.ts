@@ -85,6 +85,10 @@ export interface CapCutBridge {
   setVolume(input: SetVolumeSpec): Promise<SetVolumeResult>;
   setOpacity(input: SetOpacitySpec): Promise<SetOpacityResult>;
   keyframe(input: KeyframeSpec): Promise<KeyframeResult>;
+
+  setPosition(input: SetPositionSpec): Promise<KeyframeResult>;
+  setScale(input: SetScaleSpec): Promise<KeyframeResult>;
+  setRotation(input: SetRotationSpec): Promise<KeyframeResult>;
   render(input: RenderSpec): Promise<RenderResult>;
   exportTimeline(input: ExportTimelineSpec): Promise<ExportTimelineResult>;
   lint(input: LintSpec): Promise<LintResult>;
@@ -296,6 +300,31 @@ export interface KeyframeResult {
   id: string;
   added: number;
   lists: { property: string; count: number }[];
+}
+
+export interface SetPositionSpec {
+  draft_path: string;
+  segment_id: string;
+  x: number;
+  y: number;
+  time_us?: number;
+  easing?: KeyframeSpec["easing"];
+}
+
+export interface SetScaleSpec {
+  draft_path: string;
+  segment_id: string;
+  scale: number;
+  time_us?: number;
+  easing?: KeyframeSpec["easing"];
+}
+
+export interface SetRotationSpec {
+  draft_path: string;
+  segment_id: string;
+  degrees: number;
+  time_us?: number;
+  easing?: KeyframeSpec["easing"];
 }
 
 export interface RenderSpec {
@@ -1002,6 +1031,49 @@ export function createBridge(): CapCutBridge {
         cliTime(input.time_us),
         String(input.value),
       ];
+      if (input.easing !== undefined) args.push("--easing", input.easing);
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<KeyframeResult>(args)),
+      );
+    },
+
+    setPosition: async (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      const time = input.time_us ?? 0;
+      const r1 = await onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => {
+          const args = ["keyframe", input.draft_path, input.segment_id, "position_x", cliTime(time), String(input.x)];
+          if (input.easing !== undefined) args.push("--easing", input.easing);
+          return run<KeyframeResult>(args);
+        }),
+      );
+      const r2 = await onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => {
+          const args = ["keyframe", input.draft_path, input.segment_id, "position_y", cliTime(time), String(input.y)];
+          if (input.easing !== undefined) args.push("--easing", input.easing);
+          return run<KeyframeResult>(args);
+        }),
+      );
+      return { ok: r1.ok && r2.ok, id: r1.id, added: r1.added + r2.added, lists: [...r1.lists, ...r2.lists] };
+    },
+
+    setScale: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      const time = input.time_us ?? 0;
+      const args = ["keyframe", input.draft_path, input.segment_id, "uniform_scale", cliTime(time), String(input.scale)];
+      if (input.easing !== undefined) args.push("--easing", input.easing);
+      return onDraft(input.draft_path, () =>
+        mutateDraft(input.draft_path, () => run<KeyframeResult>(args)),
+      );
+    },
+
+    setRotation: (input) => {
+      assertSafePath(input.draft_path, "draft_path");
+      assertSafeIdentifier(input.segment_id, "segment_id");
+      const time = input.time_us ?? 0;
+      const args = ["keyframe", input.draft_path, input.segment_id, "rotation", cliTime(time), String(input.degrees)];
       if (input.easing !== undefined) args.push("--easing", input.easing);
       return onDraft(input.draft_path, () =>
         mutateDraft(input.draft_path, () => run<KeyframeResult>(args)),

@@ -14,6 +14,9 @@ import type {
   SetVolumeInput,
   SetOpacityInput,
   KeyframeInput,
+  SetPositionInput,
+  SetScaleInput,
+  SetRotationInput,
 } from "./schemas.js";
 import type { CapCutBridge } from "./capcut-bridge.js";
 import { spawnSync } from "node:child_process";
@@ -62,6 +65,18 @@ export function createHandlers(bridge: CapCutBridge) {
 
     async capcutKeyframe(input: KeyframeInput) {
       return bridge.keyframe(input);
+    },
+
+    async capcutSetPosition(input: SetPositionInput) {
+      return bridge.setPosition({ draft_path: input.draft_path, segment_id: input.segment_id, x: input.x, y: input.y, time_us: input.time_us, easing: input.easing });
+    },
+
+    async capcutSetScale(input: SetScaleInput) {
+      return bridge.setScale({ draft_path: input.draft_path, segment_id: input.segment_id, scale: input.scale, time_us: input.time_us, easing: input.easing });
+    },
+
+    async capcutSetRotation(input: SetRotationInput) {
+      return bridge.setRotation({ draft_path: input.draft_path, segment_id: input.segment_id, degrees: input.degrees, time_us: input.time_us, easing: input.easing });
     },
 
     async capcutRender(input: RenderInput) {
