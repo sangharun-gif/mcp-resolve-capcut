@@ -103,6 +103,28 @@ export interface ResolveBridge {
   /** Project.SetCurrentTimeline(timeline) -> bool */
   setCurrentTimeline(input: SetCurrentTimelineInput): Promise<SetCurrentTimelineResult>;
 
+  /** Project.CreateTimeline(name) -> Timeline */
+  createTimeline(name: string): Promise<{ ok: true; name: string }>;
+
+  /** Project.DeleteTimeline(timeline) -> bool */
+  deleteTimeline(input: { index?: number; name?: string }): Promise<{ ok: true }>;
+
+  /** Project.DuplicateTimeline(timeline, name) -> Timeline */
+  duplicateTimeline(input: {
+    index?: number;
+    name?: string;
+    new_name: string;
+  }): Promise<{ ok: true; name: string }>;
+
+  /** Timeline.AddTrack(type) -> bool */
+  addTrack(trackType: string): Promise<{ ok: true; track_type: string }>;
+
+  /** Timeline.DeleteTrack(type, index) -> bool */
+  deleteTrack(
+    trackType: string,
+    trackIndex: number,
+  ): Promise<{ ok: true; track_type: string; track_index: number }>;
+
   /** Timeline edit: delete item. */
   deleteTimelineItem(input: DeleteTimelineItemInput): Promise<DeleteTimelineItemResult>;
 
@@ -553,6 +575,33 @@ export function createBridge(): ResolveBridge {
         op: "set_current_timeline",
         ...(input.index !== undefined ? { index: input.index } : {}),
         ...(input.name !== undefined ? { name: input.name } : {}),
+      }),
+
+    createTimeline: (name) => invoke<{ ok: true; name: string }>({ op: "create_timeline", name }),
+
+    deleteTimeline: (input) =>
+      invoke<{ ok: true }>({
+        op: "delete_timeline",
+        ...(input.index !== undefined ? { index: input.index } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+      }),
+
+    duplicateTimeline: (input) =>
+      invoke<{ ok: true; name: string }>({
+        op: "duplicate_timeline",
+        ...(input.index !== undefined ? { index: input.index } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        new_name: input.new_name,
+      }),
+
+    addTrack: (trackType) =>
+      invoke<{ ok: true; track_type: string }>({ op: "add_track", track_type: trackType }),
+
+    deleteTrack: (trackType, trackIndex) =>
+      invoke<{ ok: true; track_type: string; track_index: number }>({
+        op: "delete_track",
+        track_type: trackType,
+        track_index: trackIndex,
       }),
 
     deleteTimelineItem: (input) =>

@@ -222,3 +222,28 @@ export const doctorOutput = {
     })
     .optional(),
 };
+
+export const createTimelineOutput = {
+  ok: z.literal(true),
+  name: z.string(),
+};
+
+export const deleteTimelineOutput = {
+  ok: z.literal(true),
+};
+
+export const duplicateTimelineOutput = {
+  ok: z.literal(true),
+  name: z.string(),
+};
+
+export const addTrackOutput = {
+  ok: z.literal(true),
+  track_type: z.string(),
+};
+
+export const deleteTrackOutput = {
+  ok: z.literal(true),
+  track_type: z.string(),
+  track_index: z.number().int().min(1),
+};

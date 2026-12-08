@@ -230,7 +230,7 @@ test("tool MCP mengiklankan anotasi dan outputSchema", async (t) => {
   const capcutEnv = { CAPCUT_CLI: cliPath, CAPCUT_TIMEOUT_MS: "10000" };
   const servers = [
     { label: "CapCut", scriptPath: capcutServerPath, env: capcutEnv, tools: 14 },
-    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 16 },
+    { label: "Resolve", scriptPath: resolveServerPath, env: {}, tools: 21 },
   ];
 
   try {

@@ -15,6 +15,11 @@ import type {
   ListTimelineItemsInput,
   GetTimelineItemInput,
   ImportTimelineInput,
+  CreateTimelineInput,
+  DeleteTimelineInput,
+  DuplicateTimelineInput,
+  AddTrackInput,
+  DeleteTrackInput,
 } from "./schemas.js";
 import {
   setCurrentTimelineSchema,
@@ -24,6 +29,11 @@ import {
   listTimelineItemsSchema,
   getTimelineItemSchema,
   importTimelineSchema,
+  createTimelineSchema,
+  deleteTimelineSchema,
+  duplicateTimelineSchema,
+  addTrackSchema,
+  deleteTrackSchema,
 } from "./schemas.js";
 import { ResolveError } from "./errors.js";
 import type { ResolveBridge } from "./resolve-bridge.js";
@@ -200,6 +210,71 @@ export function createHandlers(bridge: ResolveBridge) {
         );
       }
       return bridge.getTimelineItem(parsed.data.item_id);
+    },
+
+    async resolveCreateTimeline(input: CreateTimelineInput) {
+      const parsed = createTimelineSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_create_timeline: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.createTimeline(parsed.data.name);
+    },
+
+    async resolveDeleteTimeline(input: DeleteTimelineInput) {
+      const parsed = deleteTimelineSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_delete_timeline: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.deleteTimeline(parsed.data as DeleteTimelineInput);
+    },
+
+    async resolveDuplicateTimeline(input: DuplicateTimelineInput) {
+      const parsed = duplicateTimelineSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_duplicate_timeline: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.duplicateTimeline(parsed.data as DuplicateTimelineInput);
+    },
+
+    async resolveAddTrack(input: AddTrackInput) {
+      const parsed = addTrackSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_add_track: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.addTrack(parsed.data.track_type);
+    },
+
+    async resolveDeleteTrack(input: DeleteTrackInput) {
+      const parsed = deleteTrackSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ResolveError(
+          "tool.invalid_arguments",
+          `Invalid arguments for tool resolve_delete_track: ${parsed.error.issues
+            .map((issue) => issue.message)
+            .join(", ")}`,
+        );
+      }
+      return bridge.deleteTrack(parsed.data.track_type, parsed.data.track_index);
     },
 
     async resolveDoctor() {

@@ -270,3 +270,60 @@ export type DoctorInput = z.infer<typeof doctorSchema>;
 
 export type GetRenderStatusInput = z.infer<typeof getRenderStatusSchema>;
 export type CancelRenderInput = z.infer<typeof cancelRenderSchema>;
+
+/** resolve_create_timeline */
+export const createTimelineInput = {
+  name: z.string().min(1).describe("Nama timeline baru."),
+};
+
+export const createTimelineSchema = z.object(createTimelineInput);
+export type CreateTimelineInput = z.infer<typeof createTimelineSchema>;
+
+/** resolve_delete_timeline */
+export const deleteTimelineInput = {
+  index: z.number().int().min(1).optional().describe("Index timeline 1-based."),
+  name: z.string().min(1).optional().describe("Nama timeline (cocok persis)."),
+};
+
+export const deleteTimelineSchema = z.object(deleteTimelineInput).refine(
+  (v) => v.index !== undefined || v.name !== undefined,
+  { message: "index atau name wajib diisi." },
+);
+export type DeleteTimelineInput = z.infer<typeof deleteTimelineSchema>;
+
+/** resolve_duplicate_timeline */
+export const duplicateTimelineInput = {
+  index: z.number().int().min(1).optional().describe("Index timeline sumber."),
+  name: z.string().min(1).optional().describe("Nama timeline sumber."),
+  new_name: z.string().min(1).describe("Nama timeline hasil duplikasi."),
+};
+
+export const duplicateTimelineSchema = z
+  .object(duplicateTimelineInput)
+  .refine((v) => v.index !== undefined || v.name !== undefined, {
+    message: "index atau name wajib diisi.",
+  });
+export type DuplicateTimelineInput = z.infer<typeof duplicateTimelineSchema>;
+
+/** resolve_add_track */
+export const addTrackInput = {
+  track_type: z
+    .enum(["video", "audio", "subtitle"])
+    .default("video")
+    .describe("Jenis track yang ditambahkan."),
+};
+
+export const addTrackSchema = z.object(addTrackInput);
+export type AddTrackInput = z.infer<typeof addTrackSchema>;
+
+/** resolve_delete_track */
+export const deleteTrackInput = {
+  track_type: z
+    .enum(["video", "audio", "subtitle"])
+    .default("video")
+    .describe("Jenis track."),
+  track_index: z.number().int().min(1).describe("Index track 1-based."),
+};
+
+export const deleteTrackSchema = z.object(deleteTrackInput);
+export type DeleteTrackInput = z.infer<typeof deleteTrackSchema>;

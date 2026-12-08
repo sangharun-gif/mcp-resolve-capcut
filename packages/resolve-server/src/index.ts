@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Server MCP DaVinci Resolve — 16 tool berbasis tugas.
+ * Server MCP DaVinci Resolve — 21 tool berbasis tugas.
  *
  * Transport: stdio. Semua logika Resolve ada di resolve-bridge.ts; file ini
  * hanya mendaftarkan tool beserta skema parameternya.
@@ -27,6 +27,11 @@ import {
   listTimelineItemsOutput,
   getTimelineItemOutput,
   doctorOutput,
+  createTimelineOutput,
+  deleteTimelineOutput,
+  duplicateTimelineOutput,
+  addTrackOutput,
+  deleteTrackOutput,
 } from "./outputs.js";
 import {
   appendToTimelineInput,
@@ -44,6 +49,11 @@ import {
   listTimelineItemsInput,
   getTimelineItemInput,
   doctorInput,
+  createTimelineInput,
+  deleteTimelineInput,
+  duplicateTimelineInput,
+  addTrackInput,
+  deleteTrackInput,
 } from "./schemas.js";
 import {
   ResolveError,
@@ -467,6 +477,76 @@ server.registerTool(
 );
 
 server.registerTool(
+  "resolve_create_timeline",
+  {
+    title: "Create a timeline",
+    description: "Membuat timeline baru di project aktif. Membungkus Project.CreateTimeline().",
+    inputSchema: createTimelineInput,
+    outputSchema: createTimelineOutput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveCreateTimeline(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_delete_timeline",
+  {
+    title: "Delete a timeline",
+    description: "Menghapus timeline (berdasarkan index/nama). Membungkus Project.DeleteTimeline().",
+    inputSchema: deleteTimelineInput,
+    outputSchema: deleteTimelineOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveDeleteTimeline(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_duplicate_timeline",
+  {
+    title: "Duplicate a timeline",
+    description: "Menduplikasi timeline sumber dengan nama baru. Membungkus Project.DuplicateTimeline().",
+    inputSchema: duplicateTimelineInput,
+    outputSchema: duplicateTimelineOutput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveDuplicateTimeline(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_add_track",
+  {
+    title: "Add a track",
+    description: "Menambah track (video/audio/subtitle) ke timeline aktif. Membungkus Timeline.AddTrack().",
+    inputSchema: addTrackInput,
+    outputSchema: addTrackOutput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveAddTrack(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
+  "resolve_delete_track",
+  {
+    title: "Delete a track",
+    description: "Menghapus track (type + index) dari timeline aktif. Membungkus Timeline.DeleteTrack().",
+    inputSchema: deleteTrackInput,
+    outputSchema: deleteTrackOutput,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  async (input) => {
+    try { return reply(await handlers.resolveDeleteTrack(input)); } catch (error) { return fail(error); }
+  },
+);
+
+server.registerTool(
   "resolve_doctor",
   {
     title: "Diagnose setup (Python, Resolve, project, capcut-cli)",
@@ -494,4 +574,4 @@ server.registerTool(
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error("[resolve-mcp] server siap (stdio), 16 tool terdaftar");
+console.error("[resolve-mcp] server siap (stdio), 21 tool terdaftar");

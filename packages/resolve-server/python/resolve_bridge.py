@@ -476,6 +476,123 @@ def _find_timeline_item(timeline, item_id):
     return None
 
 
+def _create_timeline(request):
+    name = str(request.get("name") or "").strip()
+    if not name:
+        raise BridgeError("name timeline wajib diisi.", "resolve.invalid_request")
+    project = _project()
+    if not hasattr(project, "CreateTimeline"):
+        raise BridgeError("Resolve tidak mendukung CreateTimeline().", "resolve.unsupported_api")
+    timeline = project.CreateTimeline(name)
+    if timeline is None:
+        raise BridgeError("CreateTimeline ditolak Resolve.", "resolve.create_timeline_failed")
+    result_name = timeline.GetName() if hasattr(timeline, "GetName") else name
+    return {"ok": True, "name": str(result_name) if result_name is not None else name}
+
+
+def _delete_timeline(request):
+    project = _project()
+    index = request.get("index")
+    name = request.get("name")
+    timeline = None
+    if index is not None:
+        try:
+            timeline = project.GetTimelineByIndex(int(index))
+        except (TypeError, ValueError):
+            raise BridgeError("index timeline harus berupa angka.", "resolve.invalid_request")
+    elif name:
+        count = int(project.GetTimelineCount() or 0)
+        for i in range(1, count + 1):
+            candidate = project.GetTimelineByIndex(i)
+            if candidate is not None and str(candidate.GetName()) == str(name):
+                timeline = candidate
+                break
+    else:
+        raise BridgeError("index atau name wajib diisi.", "resolve.invalid_request")
+
+    if timeline is None:
+        raise BridgeError("Timeline tidak ditemukan di project aktif.", "resolve.timeline_not_found")
+
+    if not hasattr(project, "DeleteTimeline"):
+        raise BridgeError("Resolve tidak mendukung DeleteTimeline().", "resolve.unsupported_api")
+    if not project.DeleteTimeline(timeline):
+        raise BridgeError("DeleteTimeline ditolak Resolve.", "resolve.delete_timeline_failed")
+    return {"ok": True}
+
+
+def _duplicate_timeline(request):
+    project = _project()
+    new_name = str(request.get("new_name") or "").strip()
+    if not new_name:
+        raise BridgeError("new_name wajib diisi.", "resolve.invalid_request")
+
+    index = request.get("index")
+    name = request.get("name")
+    source = None
+    if index is not None:
+        try:
+            source = project.GetTimelineByIndex(int(index))
+        except (TypeError, ValueError):
+            raise BridgeError("index timeline harus berupa angka.", "resolve.invalid_request")
+    elif name:
+        count = int(project.GetTimelineCount() or 0)
+        for i in range(1, count + 1):
+            candidate = project.GetTimelineByIndex(i)
+            if candidate is not None and str(candidate.GetName()) == str(name):
+                source = candidate
+                break
+    else:
+        raise BridgeError("index atau name wajib diisi.", "resolve.invalid_request")
+
+    if source is None:
+        raise BridgeError("Timeline sumber tidak ditemukan.", "resolve.timeline_not_found")
+
+    if not hasattr(project, "DuplicateTimeline"):
+        raise BridgeError("Resolve tidak mendukung DuplicateTimeline().", "resolve.unsupported_api")
+    result = project.DuplicateTimeline(source, new_name)
+    if result is False or result is None:
+        raise BridgeError("DuplicateTimeline ditolak Resolve.", "resolve.duplicate_timeline_failed")
+    result_name = result.GetName() if hasattr(result, "GetName") else new_name
+    return {"ok": True, "name": str(result_name) if result_name is not None else new_name}
+
+
+def _add_track(request):
+    project = _project()
+    timeline = project.GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.", "resolve.timeline_missing")
+    track_type = str(request.get("track_type") or "video")
+    if track_type not in ("video", "audio", "subtitle"):
+        raise BridgeError("track_type harus video/audio/subtitle.", "resolve.invalid_request")
+    if not hasattr(timeline, "AddTrack"):
+        raise BridgeError("Resolve tidak mendukung Timeline.AddTrack().", "resolve.unsupported_api")
+    if not timeline.AddTrack(track_type):
+        raise BridgeError("AddTrack ditolak Resolve.", "resolve.add_track_failed")
+    return {"ok": True, "track_type": track_type}
+
+
+def _delete_track(request):
+    project = _project()
+    timeline = project.GetCurrentTimeline()
+    if timeline is None:
+        raise BridgeError("Tidak ada timeline aktif di project.", "resolve.timeline_missing")
+    track_type = str(request.get("track_type") or "video")
+    if track_type not in ("video", "audio", "subtitle"):
+        raise BridgeError("track_type harus video/audio/subtitle.", "resolve.invalid_request")
+    index = request.get("track_index")
+    if index is None:
+        raise BridgeError("track_index wajib diisi.", "resolve.invalid_request")
+    try:
+        idx = int(index)
+    except (TypeError, ValueError):
+        raise BridgeError("track_index harus angka.", "resolve.invalid_request")
+    if not hasattr(timeline, "DeleteTrack"):
+        raise BridgeError("Resolve tidak mendukung Timeline.DeleteTrack().", "resolve.unsupported_api")
+    if not timeline.DeleteTrack(track_type, idx):
+        raise BridgeError("DeleteTrack ditolak Resolve.", "resolve.delete_track_failed")
+    return {"ok": True, "track_type": track_type, "track_index": idx}
+
+
 def _delete_timeline_item(request):
     item_id = str(request.get("item_id") or "")
     if not item_id:
@@ -821,6 +938,11 @@ OPERATIONS = {
     "get_current_project": _get_current_project,
     "list_timelines": _list_timelines,
     "set_current_timeline": _set_current_timeline,
+    "create_timeline": _create_timeline,
+    "delete_timeline": _delete_timeline,
+    "duplicate_timeline": _duplicate_timeline,
+    "add_track": _add_track,
+    "delete_track": _delete_track,
     "delete_timeline_item": _delete_timeline_item,
     "get_render_status": _get_render_status,
     "cancel_render": _cancel_render,
